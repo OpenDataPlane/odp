@@ -7,7 +7,8 @@ else
 TESTS_ENVIRONMENT += WITH_OPENSSL_CRYPTO=0
 endif
 
-SUBDIRS =
+# Scheduler environment is used by test scripts of all test types
+SUBDIRS = validation/api/scheduler
 TESTS =
 
 if test_vald

@@ -7,6 +7,12 @@
 # Exit code expected by automake for skipped tests
 TEST_SKIPPED=77
 
+if [ -f ./sched_env ]; then
+  . ./sched_env
+else
+  echo "WARNING: unable to find sched_env, continuing without scheduler checks."
+fi
+
 if  [ -f ./pktio_env ]; then
   . ./pktio_env
 else
