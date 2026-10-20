@@ -729,7 +729,7 @@ static int create_timers(test_global_t *test_global)
 		timer_param.num_timers += test_global->opt.cpu_count;
 
 	if (max_timers && timer_param.num_timers > max_timers) {
-		ODPH_ERR("Too many timers: %" PRIu64 " (max %u)\n", test_global->opt.alloc_timers,
+		ODPH_ERR("Too many timers: %" PRIu32 " (max %" PRIu32 ")\n", timer_param.num_timers,
 			 max_timers);
 		return -1;
 	}
