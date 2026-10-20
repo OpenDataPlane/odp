@@ -1180,7 +1180,7 @@ static void process_event_concurrency(uint64_t events, test_global_t *test_globa
 	const int switch_event =
 		test_global->opt.switch_event && !(events % test_global->opt.switch_event);
 
-	if (cancel_start) {
+	if (test_global->opt.cancel_start) {
 		/*
 		 * During the start-cancel-start sequence another thread could receive the event
 		 * immediately after the first start() call. Use a lock to prevent the other thread
