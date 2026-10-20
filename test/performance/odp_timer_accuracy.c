@@ -908,7 +908,7 @@ static int start_timers(test_global_t *test_global)
 		}
 	}
 
-	printf("\nStarting timers took %" PRIu64 " nsec\n", odp_time_global_ns() - start_ns);
+	printf("\nStarting timers took %" PRIu64 " nsec\n", odp_time_global_strict_ns() - start_ns);
 
 	return 0;
 }
@@ -1492,7 +1492,7 @@ static int run_test(void *arg)
 				} else {
 					/* Relative time */
 					tick = test_global->period_tick;
-					time = odp_time_local();
+					time = odp_time_global_strict();
 					time_ns = odp_time_to_ns(time);
 					ctx->nsec = time_ns + period_ns;
 					start_param.tick_type = ODP_TIMER_TICK_REL;
