@@ -117,7 +117,8 @@ typedef struct test_log_t {
 typedef struct test_global_t {
 	test_opt_t opt;
 
-	test_stat_t stat[MAX_WORKERS];
+	/* Indexed by thread ID, which starts from 1 for workers */
+	test_stat_t stat[MAX_WORKERS + 1];
 
 	odp_queue_t      queue[MAX_QUEUES];
 	odp_schedule_group_t group[MAX_WORKERS];
