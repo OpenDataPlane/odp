@@ -1268,6 +1268,7 @@ static int schedule_capability(odp_schedule_capability_t *capa)
 	capa->max_queues = CONFIG_MAX_SCHED_QUEUES;
 	capa->max_queue_size = _odp_queue_glb->config.max_queue_size;
 	capa->queue_stats.bit.len = 1;
+	capa->queue_stats.bit.stats_len = 1;
 
 	return 0;
 }

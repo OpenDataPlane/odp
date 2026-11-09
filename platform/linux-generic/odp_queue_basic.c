@@ -63,9 +63,13 @@ static int queue_capa(odp_queue_capability_t *capa, int sched ODP_UNUSED)
 	capa->plain.max_num     = CONFIG_MAX_PLAIN_QUEUES;
 	capa->plain.max_size    = _odp_queue_glb->config.max_queue_size;
 	capa->plain.stats.bit.len = 1;
-	capa->plain.lockfree.max_num  = _odp_queue_glb->queue_lf_num;
-	capa->plain.lockfree.max_size = _odp_queue_glb->queue_lf_size;
-	capa->plain.lockfree.stats.bit.len = 1;
+	capa->plain.stats.bit.stats_len = 1;
+	capa->plain.lockfree.max_num = _odp_queue_glb->queue_lf_num;
+	if (capa->plain.lockfree.max_num) {
+		capa->plain.lockfree.max_size = _odp_queue_glb->queue_lf_size;
+		capa->plain.lockfree.stats.bit.len = 1;
+		capa->plain.lockfree.stats.bit.stats_len = 1;
+	}
 
 	capa->plain.aggr.max_num = CONFIG_MAX_EVENT_AGGR;
 	capa->plain.aggr.max_num_per_queue = 1;
@@ -84,6 +88,7 @@ static int queue_capa(odp_queue_capability_t *capa, int sched ODP_UNUSED)
 	capa->plain.aggr.source.bit.dma = 1;
 	capa->plain.aggr.source.bit.ml = 1;
 	capa->plain.aggr.stats.bit.len = 1;
+	capa->plain.aggr.stats.bit.stats_len = 1;
 
 	return 0;
 }
@@ -1129,6 +1134,32 @@ static int queue_info(odp_queue_t handle, odp_queue_info_t *info)
 	return 0;
 }
 
+static int queue_stats(const odp_queue_t handle[], odp_queue_stats_t stats[], uint32_t num)
+{
+	if (!handle) {
+		_ODP_ERR("NULL queue handle array\n");
+		return -1;
+	}
+	if (!stats) {
+		_ODP_ERR("NULL stats array\n");
+		return -1;
+	}
+
+	for (uint32_t i = 0; i < num; i++) {
+		queue_entry_t *queue;
+
+		if (odp_unlikely(handle[i] == ODP_QUEUE_INVALID)) {
+			_ODP_ERR("Invalid queue handle (%u/%u)\n", i + 1, num);
+			return -1;
+		}
+		queue = qentry_from_handle(handle[i]);
+
+		stats[i] = (odp_queue_stats_t){ .len = queue->len(handle[i]) };
+	}
+
+	return 0;
+}
+
 static void event_aggr_print(queue_entry_t *aggr_queue)
 {
 	event_aggr_t *aggr = &aggr_queue->aggr;
@@ -1803,7 +1834,8 @@ _odp_queue_api_fn_t _odp_queue_basic_api = {
 	.queue_param_init = queue_param_init,
 	.queue_info = queue_info,
 	.queue_print = queue_print,
-	.queue_print_all = queue_print_all
+	.queue_print_all = queue_print_all,
+	.queue_stats = queue_stats
 
 };
 
