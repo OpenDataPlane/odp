@@ -1443,6 +1443,18 @@ static inline int sched_queue_enq_multi(odp_queue_t handle,
 	return num_enq;
 }
 
+static uint32_t sched_queue_len(odp_queue_t handle)
+{
+	queue_entry_t *queue = qentry_from_handle(handle);
+	uint32_t len;
+
+	LOCK(queue);
+	len = ring_st_ptr_len(&queue->ring_st);
+	UNLOCK(queue);
+
+	return len;
+}
+
 int _odp_sched_queue_deq(uint32_t queue_index, odp_event_t ev[], int max_num,
 			 int update_status)
 {
@@ -1619,6 +1631,7 @@ static int queue_init(queue_entry_t *queue, const char *name,
 		} else {
 			queue->enqueue            = sched_queue_enq;
 			queue->enqueue_multi      = sched_queue_enq_multi;
+			queue->len                = sched_queue_len;
 
 			queue->ring_data = &_odp_queue_glb->ring_data[offset];
 			queue->ring_mask = queue_size - 1;
