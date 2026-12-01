@@ -30,6 +30,7 @@
 #include <odp_libconfig_internal.h>
 #include <odp_packet_internal.h>
 #include <odp_packet_io_internal.h>
+#include <odp_pool_internal.h>
 #include <odp_string_internal.h>
 #include <odp_pcapng.h>
 #include <odp_queue_if.h>
@@ -373,19 +374,6 @@ static odp_pktio_t setup_pktio_entry(const char *name, odp_pool_t pool,
 	return hdl;
 }
 
-static int pool_type_is_packet(odp_pool_t pool)
-{
-	odp_pool_info_t pool_info;
-
-	if (pool == ODP_POOL_INVALID)
-		return 0;
-
-	if (odp_pool_info(pool, &pool_info) != 0)
-		return 0;
-
-	return pool_info.params.type == ODP_POOL_PACKET;
-}
-
 static const char *driver_name(odp_pktio_t hdl)
 {
 	pktio_entry_t *entry;
@@ -405,12 +393,16 @@ odp_pktio_t odp_pktio_open(const char *name, odp_pool_t pool,
 	odp_pktio_t hdl;
 	odp_pktio_param_t default_param;
 
+	if (pool == ODP_POOL_INVALID || _odp_pool_type(pool) != ODP_POOL_PACKET) {
+		_ODP_ERR("pktio %s: invalid pool %s\n", name, pool == ODP_POOL_INVALID ?
+			 "handle" : "type");
+		return ODP_PKTIO_INVALID;
+	}
+
 	if (param == NULL) {
 		odp_pktio_param_init(&default_param);
 		param = &default_param;
 	}
-
-	_ODP_ASSERT(pool_type_is_packet(pool));
 
 	hdl = odp_pktio_lookup(name);
 	if (hdl != ODP_PKTIO_INVALID) {
@@ -2074,7 +2066,7 @@ int odp_pktin_queue_config(odp_pktio_t pktio, const odp_pktin_queue_param_t *par
 			_ODP_ERR("invalid packet vector pool\n");
 			return -1;
 		}
-		if (pool_info.params.type != ODP_DEPRECATE(ODP_POOL_VECTOR)) {
+		if (pool_info.type != ODP_DEPRECATE(ODP_POOL_VECTOR)) {
 			_ODP_ERR("wrong pool type\n");
 			return -1;
 		}
