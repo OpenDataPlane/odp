@@ -273,7 +273,7 @@ odp_cos_t odp_cls_cos_create(const char *name, const odp_cls_cos_param_t *param_
 			_ODP_ERR("invalid packet vector pool\n");
 			return ODP_COS_INVALID;
 		}
-		if (pool_info.params.type != ODP_DEPRECATE(ODP_POOL_VECTOR)) {
+		if (pool_info.type != ODP_DEPRECATE(ODP_POOL_VECTOR)) {
 			_ODP_ERR("wrong pool type\n");
 			return ODP_COS_INVALID;
 		}
