@@ -1349,6 +1349,12 @@ static int run_test(void *arg)
 			continue;
 		}
 
+		if (odp_event_type(ev) != ODP_EVENT_TIMEOUT) {
+			ODPH_ERR("Unexpected event type %d\n", odp_event_type(ev));
+			odp_event_free(ev);
+			continue;
+		}
+
 		time_ns = odp_time_to_ns(time);
 		tmo = odp_timeout_from_event(ev);
 		ctx = odp_timeout_user_ptr(tmo);
