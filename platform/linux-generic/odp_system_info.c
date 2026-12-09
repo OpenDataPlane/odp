@@ -401,9 +401,9 @@ int _odp_system_info_init(void)
 	/* Check that CONFIG_NUM_CPU_IDS is large enough */
 	num_cpus = get_nprocs_conf();
 	if (num_cpus > CONFIG_NUM_CPU_IDS)
-		_ODP_ERR("Unable to handle all %d "
-			"CPU IDs. Increase CONFIG_NUM_CPU_IDS value.\n",
-			num_cpus);
+		_ODP_WARN("Unable to handle all %d CPU IDs of system. Current max: %d. Increase "
+			  "CONFIG_NUM_CPU_IDS value to accommodate more.\n", num_cpus,
+			  CONFIG_NUM_CPU_IDS);
 
 	/* Read and save all CPU frequencies for static mode */
 	if (odp_global_ro.system_info.cpu_hz_static)
