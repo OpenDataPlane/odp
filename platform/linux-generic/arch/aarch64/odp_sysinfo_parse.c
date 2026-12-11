@@ -338,7 +338,8 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 	char part_str[TMP_STR_LEN];
 	const char *cur;
 	long int impl, arch, var, part, rev;
-	int id;
+	int cpu = -1;
+	int idx;
 
 	sysinfo->cpu_arch = ODP_CPU_ARCH_ARM;
 	sysinfo->cpu_isa_sw.arm = arm_isa_version();
@@ -355,9 +356,17 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 	var  = 0;
 	part = 0;
 	rev  = 0;
-	id   = 0;
+	idx  = -1;
 
-	while (fgets(str, sizeof(str), file) != NULL && id < CONFIG_NUM_CPU_IDS) {
+	while (fgets(str, sizeof(str), file) != NULL) {
+		if (sscanf(str, "processor : %d", &cpu) == 1) {
+			idx = _odp_cpu_id_to_idx(sysinfo, cpu);
+			continue;
+		}
+
+		if (idx < 0)
+			continue;
+
 		/* Parse line by line a block of cpuinfo */
 		cur = strstr(str, "CPU implementer");
 
@@ -405,22 +414,20 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 
 			/* This is the last line about this cpu, update
 			 * model string. */
-			snprintf(sysinfo->model_str[id],
-				 sizeof(sysinfo->model_str[id]),
+			snprintf(sysinfo->model_str[idx],
+				 sizeof(sysinfo->model_str[idx]),
 				 "%s, %s, arch %li",
 				 impl_str, part_str, arch);
 
 			/* Some CPUs do not support cpufreq, use a dummy
 			 * max freq. */
-			if (sysinfo->cpu_hz_max[id] == 0) {
+			if (sysinfo->cpu_hz_max[idx] == 0) {
 				uint64_t hz = sysinfo->default_cpu_hz_max;
 
 				_ODP_WARN("CPU[%i] uses default max frequency of %" PRIu64 " "
-					  "Hz from config file\n", id, hz);
-				sysinfo->cpu_hz_max[id] = hz;
+					  "Hz from config file\n", cpu, hz);
+				sysinfo->cpu_hz_max[idx] = hz;
 			}
-
-			id++;
 		}
 	}
 

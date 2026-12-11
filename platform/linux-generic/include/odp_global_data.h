@@ -32,11 +32,13 @@ typedef struct {
 	uint64_t default_cpu_hz;
 	uint64_t page_size;
 	int      cache_line_size;
-	uint8_t cpu_hz_static;
-	uint8_t cpu_constant_tsc;
+	int      num_cpus;
 	odp_cpu_arch_t cpu_arch;
 	odp_cpu_arch_isa_t cpu_isa_sw;
 	odp_cpu_arch_isa_t cpu_isa_hw;
+	int16_t  cpu_id_to_idx[ODP_CPUMASK_SIZE];
+	uint8_t  cpu_hz_static;
+	uint8_t  cpu_constant_tsc;
 	char     cpu_arch_str[128];
 	char     model_str[CONFIG_NUM_CPU_IDS][MODEL_STR_SIZE];
 } system_info_t;

@@ -31,11 +31,13 @@
 
 /* sysconf */
 #include <unistd.h>
-#include <sys/sysinfo.h>
 
 /* opendir, readdir */
 #include <sys/types.h>
 #include <dirent.h>
+
+ODP_STATIC_ASSERT(CONFIG_NUM_CPU_IDS <= INT16_MAX,
+		  "CONFIG_NUM_CPU_IDS_TOO_LARGE");
 
 #define CACHE_LNSZ_FILE \
 	"/sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size"
@@ -286,11 +288,6 @@ static inline uint64_t cpu_hz_current(int id)
 	return cur_hz;
 }
 
-static inline uint64_t cpu_hz_static(int id)
-{
-	return odp_global_ro.system_info.cpu_hz[id];
-}
-
 /*
  * Analysis of /sys/devices/system/cpu/ files
  */
@@ -386,11 +383,23 @@ static void print_compiler_info(void)
  */
 int _odp_system_info_init(void)
 {
-	int num_cpus;
-	int i;
+	size_t i;
+	int cpu, idx;
 	FILE  *file;
 
 	memset(&odp_global_ro.system_info, 0, sizeof(system_info_t));
+
+	for (i = 0; i < ODP_CPUMASK_SIZE; i++)
+		odp_global_ro.system_info.cpu_id_to_idx[i] = -1;
+
+	idx = 0;
+	cpu = odp_cpumask_first(&odp_global_ro.all_cpus);
+	while (cpu >= 0 && idx < CONFIG_NUM_CPU_IDS) {
+		odp_global_ro.system_info.cpu_id_to_idx[cpu] = idx++;
+		cpu = odp_cpumask_next(&odp_global_ro.all_cpus, cpu);
+	}
+
+	odp_global_ro.system_info.num_cpus = idx;
 
 	odp_global_ro.system_info.page_size = ODP_PAGE_SIZE;
 
@@ -398,24 +407,30 @@ int _odp_system_info_init(void)
 	if (read_config_file())
 		return -1;
 
-	/* Check that CONFIG_NUM_CPU_IDS is large enough */
-	num_cpus = get_nprocs_conf();
-	if (num_cpus > CONFIG_NUM_CPU_IDS)
-		_ODP_WARN("Unable to handle all %d CPU IDs of system. Current max: %d. Increase "
-			  "CONFIG_NUM_CPU_IDS value to accommodate more.\n", num_cpus,
-			  CONFIG_NUM_CPU_IDS);
-
 	/* Read and save all CPU frequencies for static mode */
-	if (odp_global_ro.system_info.cpu_hz_static)
-		for (i = 0; i < CONFIG_NUM_CPU_IDS; i++)
-			odp_global_ro.system_info.cpu_hz[i] = cpu_hz_current(i);
+	if (odp_global_ro.system_info.cpu_hz_static) {
+		cpu = odp_cpumask_first(&odp_global_ro.all_cpus);
+		while (cpu >= 0) {
+			idx = _odp_cpu_id_to_idx(&odp_global_ro.system_info, cpu);
+			if (idx >= 0)
+				odp_global_ro.system_info.cpu_hz[idx] = cpu_hz_current(cpu);
+
+			cpu = odp_cpumask_next(&odp_global_ro.all_cpus, cpu);
+		}
+	}
 
 	/* By default, read max frequency from a cpufreq file */
-	for (i = 0; i < CONFIG_NUM_CPU_IDS; i++) {
-		uint64_t cpu_hz_max = read_cpufreq("cpuinfo_max_freq", i);
+	cpu = odp_cpumask_first(&odp_global_ro.all_cpus);
+	while (cpu >= 0) {
+		idx = _odp_cpu_id_to_idx(&odp_global_ro.system_info, cpu);
+		if (idx >= 0) {
+			uint64_t cpu_hz_max = read_cpufreq("cpuinfo_max_freq", cpu);
 
-		if (cpu_hz_max)
-			odp_global_ro.system_info.cpu_hz_max[i] = cpu_hz_max;
+			if (cpu_hz_max)
+				odp_global_ro.system_info.cpu_hz_max[idx] = cpu_hz_max;
+		}
+
+		cpu = odp_cpumask_next(&odp_global_ro.all_cpus, cpu);
 	}
 
 	file = fopen("/proc/cpuinfo", "rt");
@@ -455,22 +470,19 @@ int _odp_system_info_term(void)
  */
 uint64_t odp_cpu_hz(void)
 {
-	int id = odp_cpu_id();
-
-	if (odp_unlikely(id < 0))
-		return -1;
-
-	if (odp_global_ro.system_info.cpu_hz_static)
-		return cpu_hz_static(id);
-	return cpu_hz_current(id);
+	return odp_cpu_hz_id(odp_cpu_id());
 }
 
 uint64_t odp_cpu_hz_id(int id)
 {
-	_ODP_ASSERT(id >= 0 && id < CONFIG_NUM_CPU_IDS);
+	int idx = _odp_cpu_id_to_idx(&odp_global_ro.system_info, id);
+
+	if (odp_unlikely(idx < 0))
+		return 0;
 
 	if (odp_global_ro.system_info.cpu_hz_static)
-		return cpu_hz_static(id);
+		return odp_global_ro.system_info.cpu_hz[idx];
+
 	return cpu_hz_current(id);
 }
 
@@ -481,10 +493,12 @@ uint64_t odp_cpu_hz_max(void)
 
 uint64_t odp_cpu_hz_max_id(int id)
 {
-	if (id >= 0 && id < CONFIG_NUM_CPU_IDS)
-		return odp_global_ro.system_info.cpu_hz_max[id];
-	else
+	int idx = _odp_cpu_id_to_idx(&odp_global_ro.system_info, id);
+
+	if (odp_unlikely(idx < 0))
 		return 0;
+
+	return odp_global_ro.system_info.cpu_hz_max[idx];
 }
 
 uint64_t odp_sys_huge_page_size(void)
@@ -547,10 +561,12 @@ const char *odp_cpu_model_str(void)
 
 const char *odp_cpu_model_str_id(int id)
 {
-	if (id >= 0 && id < CONFIG_NUM_CPU_IDS)
-		return odp_global_ro.system_info.model_str[id];
-	else
+	int idx = _odp_cpu_id_to_idx(&odp_global_ro.system_info, id);
+
+	if (odp_unlikely(idx < 0))
 		return NULL;
+
+	return odp_global_ro.system_info.model_str[idx];
 }
 
 int odp_sys_cache_line_size(void)

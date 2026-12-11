@@ -11,9 +11,8 @@ extern "C" {
 #endif
 
 /*
- * Maximum number of supported CPU identifiers. The maximum supported CPU ID is
- * CONFIG_NUM_CPU_IDS - 1. Note that the maximum number of ODP threads is
- * defined by ODP_THREAD_COUNT_MAX.
+ * Maximum number of supported CPUs. Note that the maximum number of ODP
+ * threads is defined by ODP_THREAD_COUNT_MAX.
  */
 #define CONFIG_NUM_CPU_IDS 256
 
