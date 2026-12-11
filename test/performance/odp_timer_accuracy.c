@@ -1300,11 +1300,12 @@ static int run_test(void *arg)
 	uint64_t tmo_ns;
 	timer_ctx_t *ctx;
 	odp_thrmask_t mask;
-	const uint64_t wait = odp_schedule_wait_time(4 * test_global->opt.period_ns);
+	const uint64_t wait = odp_schedule_wait_time(100 * ODP_TIME_MSEC_IN_NS);
 	odp_schedule_group_t group = ODP_SCHED_GROUP_INVALID;
 	test_log_t *log = test_global->log;
 	enum mode_e mode = test_global->opt.mode;
 	uint64_t tot_timers = test_global->opt.tot_timers;
+	uint64_t restart_timers = tot_timers - test_global->opt.alloc_timers;
 	double period_dbl = test_global->period_dbl;
 	odp_timer_pool_t tp = test_global->timer_pool;
 	int tid = odp_thread_id();
@@ -1466,7 +1467,7 @@ static int run_test(void *arg)
 		}
 
 		if ((mode == MODE_RESTART_ABS || mode == MODE_RESTART_REL) &&
-		    events < tot_timers - 1) {
+		    events < restart_timers) {
 			/* Reset timer for next period */
 			odp_timer_t tim;
 			uint64_t nsec, tick;
@@ -1524,7 +1525,7 @@ static int run_test(void *arg)
 
 			if (ret == 1)
 				odp_atomic_inc_u64(&test_global->last_events);
-		} else if (mode == MODE_CONCURRENCY && events < tot_timers - 1) {
+		} else if (mode == MODE_CONCURRENCY && events < restart_timers) {
 			process_event_concurrency(events, test_global, ctx, time_ns, ev);
 		} else {
 			odp_event_free(ev);
