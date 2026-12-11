@@ -8,6 +8,7 @@
 #include <odp/api/abi/time_cpu.h>
 
 #include <odp_debug_internal.h>
+#include <odp_global_data.h>
 #include <odp_init_internal.h>
 
 #include <string.h>
@@ -30,7 +31,7 @@ int _odp_cpu_cycles_init_global(void)
 		return -1;
 	}
 
-	cpu_hz = odp_cpu_hz_max_id(0);
+	cpu_hz = odp_global_ro.system_info.cpu_hz_max[0];
 	if (cpu_hz == 0) {
 		_ODP_ERR("CPU frequency not available\n");
 		return -1;

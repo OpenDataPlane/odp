@@ -488,7 +488,12 @@ uint64_t odp_cpu_hz_id(int id)
 
 uint64_t odp_cpu_hz_max(void)
 {
-	return odp_cpu_hz_max_id(0);
+	uint64_t hz = odp_cpu_hz_max_id(odp_cpu_id());
+
+	if (odp_unlikely(hz == 0))
+		return odp_global_ro.system_info.cpu_hz_max[0];
+
+	return hz;
 }
 
 uint64_t odp_cpu_hz_max_id(int id)
@@ -556,7 +561,12 @@ uint64_t odp_sys_page_size(void)
 
 const char *odp_cpu_model_str(void)
 {
-	return odp_cpu_model_str_id(0);
+	const char *str = odp_cpu_model_str_id(odp_cpu_id());
+
+	if (odp_unlikely(str == NULL))
+		return odp_global_ro.system_info.model_str[0];
+
+	return str;
 }
 
 const char *odp_cpu_model_str_id(int id)
