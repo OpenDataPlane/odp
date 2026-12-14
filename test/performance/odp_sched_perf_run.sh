@@ -53,6 +53,17 @@ run()
 }
 
 run 1
+
+SCHED_ENV_DIR=$(dirname $0)/../../platform/$ODP_PLATFORM/test/validation/api/scheduler
+
+if [ -f ./sched_env ]; then
+	. ./sched_env
+elif [ -f ${SCHED_ENV_DIR}/sched_env ]; then
+	. ${SCHED_ENV_DIR}/sched_env
+else
+	echo "WARNING: unable to find sched_env, continuing without scheduler checks."
+fi
+
 run 2
 run 6
 

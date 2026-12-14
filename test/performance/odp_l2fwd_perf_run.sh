@@ -18,6 +18,14 @@ TEST_SKIPPED=77
 VALIDATION_TESTDIR=platform/$ODP_PLATFORM/test/validation
 PLATFORM_VALIDATION=${TEST_SRC_DIR}/../../$VALIDATION_TESTDIR
 
+if [ -f ./sched_env ]; then
+	. ./sched_env
+elif [ -f ${PLATFORM_VALIDATION}/api/scheduler/sched_env ]; then
+	. ${PLATFORM_VALIDATION}/api/scheduler/sched_env
+else
+	echo "WARNING: unable to find sched_env, continuing without scheduler checks."
+fi
+
 # Use installed pktio env or for make check take it from platform directory
 if [ -f "./pktio_env" ]; then
 	. ./pktio_env

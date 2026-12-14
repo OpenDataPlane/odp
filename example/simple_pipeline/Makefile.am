@@ -26,6 +26,8 @@ all-local:
 	fi
 	ln -f -s $(top_srcdir)/platform/$(with_platform)/test/example/simple_pipeline/pktio_env \
 		pktio_env
+	ln -f -s $(top_srcdir)/platform/$(with_platform)/test/validation/api/scheduler/sched_env \
+		sched_env
 clean-local:
 	if [ "x$(srcdir)" != "x$(builddir)" ]; then \
 		for f in $(EXTRA_DIST); do \

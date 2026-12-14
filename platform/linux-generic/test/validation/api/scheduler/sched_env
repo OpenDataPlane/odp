@@ -1,0 +1,16 @@
+#!/bin/sh
+#
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Nokia
+#
+# Scheduler environment for test scripts on linux-generic.
+#
+# Test scripts source this file to check whether the selected scheduler
+# implementation supports the test. If not, the calling script exits with the
+# exit code expected by automake for skipped tests.
+#
+
+if [ "${ODP_SCHEDULER}" = "centralized" ]; then
+	echo "ODP_SCHEDULER=centralized is not supported. Skipping test."
+	exit 77
+fi

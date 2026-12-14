@@ -1,4 +1,5 @@
 odp_simple_pipeline
 pktio_env
+sched_env
 *.log
 *.trs
