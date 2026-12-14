@@ -152,15 +152,16 @@ static void print_usage(void)
 	       "                          -1: In periodic mode, use resolution from capabilities\n"
 	       "  -R, --res_hz <hertz>    Timeout resolution in hertz. Set resolution either with -r (nsec) or -R (hertz),\n"
 	       "                          and leave other to 0. Default: 0 (not used)\n"
-	       "  -f, --first <nsec>      First timer offset in nsec. Not used in concurrency mode. Default: 0 for\n"
-	       "                          periodic mode, otherwise 300 msec\n"
+	       "  -f, --first <nsec>      First timer offset in nsec. Not used in concurrency mode. Default: 300 msec.\n"
+	       "                          In periodic mode, default is half of the period length left over after\n"
+	       "                          the burst, and 0 lets the implementation choose the first timeout.\n"
 	       "  -x, --max_tmo <nsec>    Maximum timeout in nsec. Not used in periodic mode.\n"
 	       "                          When 0, max tmo is calculated from other options. Default: 0\n"
 	       "  -n, --num <number>      Number of timeout periods. Default: 50\n"
 	       "  -w, --warmup <number>   Number of warmup periods. Default: 0\n"
 	       "  -b, --burst <number>    Number of timers per a timeout period. Default: 1\n"
 	       "  -g, --burst_gap <nsec>  Gap (in nsec) between timers within a burst. Default: 0\n"
-	       "                          In periodic mode, first + burst * burst_gap must be less than period length.\n"
+	       "                          In periodic mode, first timer offset and burst must fit in one period length.\n"
 	       "  -m, --mode <number>     Test mode select (default: 0):\n"
 	       "                            0: One-shot. Start all timers at init phase.\n"
 	       "                            1: One-shot. Each period, restart timers with absolute time.\n"
@@ -393,9 +394,6 @@ static int parse_options(int argc, char *argv[], test_opt_t *test_opt)
 
 		test_opt->period_ns =
 			ODP_TIME_SEC_IN_NS / odp_fract_u64_to_dbl(&test_opt->freq);
-
-		if (test_opt->offset_ns == UINT64_MAX)
-			test_opt->offset_ns = 0;
 	} else {
 		if (test_opt->res_ns < 0) {
 			ODPH_ERR("Resolution (res_ns) must be >= 0 with single shot timer\n");
@@ -512,6 +510,7 @@ static int periodic_params(test_global_t *test_global, odp_timer_pool_param_t *t
 	uint64_t res_hz = test_global->opt.res_hz;
 	uint64_t max_multiplier = test_global->opt.max_multiplier;
 	uint64_t multiplier = test_global->opt.multiplier;
+	uint64_t burst_len = (test_global->opt.burst - 1) * test_global->opt.burst_gap;
 
 	if (res_hz) {
 		res_ns = ODP_TIME_SEC_IN_NS / res_hz;
@@ -563,6 +562,24 @@ static int periodic_params(test_global_t *test_global, odp_timer_pool_param_t *t
 	freq_dbl = odp_fract_u64_to_dbl(&freq);
 	test_global->base_freq  = freq;
 	test_global->period_dbl = ODP_TIME_SEC_IN_NS / (multiplier * freq_dbl);
+
+	if (burst_len >= test_global->period_dbl) {
+		ODPH_ERR("Burst (%" PRIu64 " nsec) doesn't fit in one period length (%.0f nsec).\n",
+			 burst_len, test_global->period_dbl);
+		return -1;
+	}
+
+	/* Default first timer offset */
+	if (test_global->opt.offset_ns == UINT64_MAX)
+		test_global->opt.offset_ns = (test_global->period_dbl - burst_len) / 2;
+
+	if (test_global->opt.offset_ns + burst_len >= test_global->period_dbl) {
+		ODPH_ERR("First timer offset and burst (%" PRIu64
+			 " nsec) don't fit in one period length (%.0f nsec).\n",
+			 (uint64_t)test_global->opt.offset_ns + burst_len,
+			 test_global->period_dbl);
+		return -1;
+	}
 
 	/* Min/max tmo are ignored, leave those to default values */
 	timer_param->timer_type = ODP_TIMER_TYPE_PERIODIC_BASE_MUL;
@@ -619,7 +636,6 @@ static int create_timers(test_global_t *test_global)
 	num_tmo = num_warmup + test_global->opt.num;
 	burst = test_global->opt.burst;
 	burst_gap = test_global->opt.burst_gap;
-	offset_ns = test_global->opt.offset_ns;
 	queue = test_global->queue;
 	group = test_global->group;
 
@@ -715,6 +731,8 @@ static int create_timers(test_global_t *test_global)
 
 	if (ret)
 		return ret;
+
+	offset_ns = test_global->opt.offset_ns;
 
 	if (timer_param.res_hz) {
 		test_global->res_ns = 1000000000.0 / timer_param.res_hz;
