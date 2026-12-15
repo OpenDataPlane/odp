@@ -15,7 +15,8 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 	double ghz = 0.0;
 	double mhz = 0.0;
 	uint64_t hz;
-	int id = 0;
+	int cpu;
+	int idx = -1;
 	bool freq_set = false;
 
 	sysinfo->cpu_arch = ODP_CPU_ARCH_X86;
@@ -29,11 +30,21 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 	#endif
 
 	strcpy(sysinfo->cpu_arch_str, "x86");
-	while (fgets(str, sizeof(str), file) != NULL && id < CONFIG_NUM_CPU_IDS) {
+
+	while (fgets(str, sizeof(str), file) != NULL) {
 		if (strstr(str, "flags") && strstr(str, "constant_tsc")) {
 			sysinfo->cpu_constant_tsc = 1;
 			continue;
 		}
+
+		if (sscanf(str, "processor : %d", &cpu) == 1) {
+			idx = _odp_cpu_id_to_idx(sysinfo, cpu);
+			freq_set = false;
+			continue;
+		}
+
+		if (idx < 0)
+			continue;
 
 		pos = strstr(str, "model name");
 		if (pos) {
@@ -48,12 +59,11 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 			if (pos_end != NULL)
 				*(pos_end - 1) = '\0';
 
-			_odp_strcpy(sysinfo->model_str[id], pos + 2,
+			_odp_strcpy(sysinfo->model_str[idx], pos + 2,
 				    MODEL_STR_SIZE);
 
-			if (sysinfo->cpu_hz_max[id]) {
+			if (sysinfo->cpu_hz_max[idx]) {
 				freq_set = true;
-				id++;
 				continue;
 			}
 
@@ -61,7 +71,7 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 			if (pos_end != NULL &&
 			    sscanf(pos_end, "@ %lfGHz", &ghz) == 1) {
 				hz = (uint64_t)(ghz * 1000000000.0);
-				sysinfo->cpu_hz_max[id++] = hz;
+				sysinfo->cpu_hz_max[idx] = hz;
 				freq_set = true;
 			}
 		} else if (!freq_set &&
@@ -73,7 +83,7 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 			if (sscanf(pos + 2, "%lf", &mhz) == 1) {
 				/* On typical x86 BogoMIPS is freq * 2 */
 				hz = (uint64_t)(mhz * 1000000.0 / 2);
-				sysinfo->cpu_hz_max[id++] = hz;
+				sysinfo->cpu_hz_max[idx] = hz;
 				freq_set = true;
 			}
 		}

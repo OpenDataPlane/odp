@@ -14,23 +14,33 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 	double mhz = 0.0;
 	uint64_t hz;
 	int model = 0;
-	int count = 2;
-	int id = 0;
+	int cpu;
+	int idx = -1;
 
 	sysinfo->cpu_arch       = ODP_CPU_ARCH_PPC;
 	sysinfo->cpu_isa_sw.ppc = ODP_CPU_ARCH_PPC_UNKNOWN;
 	sysinfo->cpu_isa_hw.ppc = ODP_CPU_ARCH_PPC_UNKNOWN;
 
 	strcpy(sysinfo->cpu_arch_str, "powerpc");
-	while (fgets(str, sizeof(str), file) != NULL && id < CONFIG_NUM_CPU_IDS) {
+
+	while (fgets(str, sizeof(str), file) != NULL) {
+		if (sscanf(str, "processor : %d", &cpu) == 1) {
+			idx = _odp_cpu_id_to_idx(sysinfo, cpu);
+			mhz = 0.0;
+			model = 0;
+			continue;
+		}
+
+		if (idx < 0)
+			continue;
+
 		if (!(mhz > 0.0)) {
 			pos = strstr(str, "clock");
 
 			if (pos)
 				if (sscanf(pos, "clock : %lf", &mhz) == 1) {
 					hz = (uint64_t)(mhz * 1000000.0);
-					sysinfo->cpu_hz_max[id] = hz;
-					count--;
+					sysinfo->cpu_hz_max[idx] = hz;
 				}
 		}
 
@@ -39,18 +49,10 @@ int _odp_cpuinfo_parser(FILE *file, system_info_t *sysinfo)
 
 			if (pos) {
 				pos = strchr(str, ':');
-				_odp_strcpy(sysinfo->model_str[id], pos + 2,
+				_odp_strcpy(sysinfo->model_str[idx], pos + 2,
 					    MODEL_STR_SIZE);
 				model = 1;
-				count--;
 			}
-		}
-
-		if (count == 0) {
-			mhz = 0.0;
-			model = 0;
-			count = 2;
-			id++;
 		}
 	}
 
