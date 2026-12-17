@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Copyright (c) 2016-2018 Linaro Limited
+ * Copyright (c) 2026 Nokia
  */
 
 #ifndef _ODP_PLAT_TICKETLOCK_INLINES_H_
@@ -61,7 +62,8 @@ _ODP_INLINE int odp_ticketlock_trylock(odp_ticketlock_t *tklock)
 	 * older value of 'cur_ticket', this only means the lock will
 	 * look busy and trylock will fail. */
 	uint32_t next = odp_atomic_load_u32(&tklock->next_ticket);
-	uint32_t cur = odp_atomic_load_u32(&tklock->cur_ticket);
+	/* Synchronize with the release store done by the unlock operation */
+	uint32_t cur = odp_atomic_load_acq_u32(&tklock->cur_ticket);
 	/* First check that lock is available and possible to take without
 	 * spinning. */
 	if (next == cur) {
@@ -74,8 +76,7 @@ _ODP_INLINE int odp_ticketlock_trylock(odp_ticketlock_t *tklock)
 		 * If CAS fails, it means some other thread intercepted and
 		 * took a ticket which means the lock is not available
 		 * anymore */
-		if (odp_atomic_cas_acq_u32(&tklock->next_ticket,
-					   &next, next + 1))
+		if (odp_atomic_cas_u32(&tklock->next_ticket, &next, next + 1))
 			return 1;
 	}
 	return 0;
