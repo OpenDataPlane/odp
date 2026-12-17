@@ -19,6 +19,10 @@
 
 #define MAX_NUM_AGGR_PER_QUEUE 100 /* max number tested if more supported */
 
+#define STATS_NUM_QUEUES        4
+#define STATS_NUM_EVENTS        16
+#define STATS_WAIT_NS           (100 * ODP_TIME_MSEC_IN_NS)
+
 typedef struct {
 	odp_shm_t        shm;
 	int              num_workers;
@@ -1682,6 +1686,291 @@ static void queue_test_aggr_sched_queue(void)
 	aggr_queue_test(&capa.aggr, ODP_QUEUE_TYPE_SCHED);
 }
 
+/* Read queue statistics until queue lengths are zero for empty queues and non-zero for non-empty
+ * queues, or until timeout. */
+static void stats_read_wait(const odp_queue_t queue[], odp_queue_stats_t stats[],
+			    const uint32_t num_enq[], uint32_t num, odp_bool_t supported)
+{
+	odp_time_t start = odp_time_local();
+	odp_bool_t done;
+
+	do {
+		memset(stats, 0xff, num * sizeof(odp_queue_stats_t));
+		CU_ASSERT_FATAL(odp_queue_stats(queue, stats, num) == 0);
+
+		done = true;
+		for (uint32_t i = 0; i < num; i++) {
+			if ((num_enq[i] == 0 && stats[i].len > 0) ||
+			    (num_enq[i] > 0 && stats[i].len == 0))
+				done = false;
+		}
+	} while (supported && !done &&
+		 odp_time_diff_ns(odp_time_local(), start) < STATS_WAIT_NS);
+}
+
+static void stats_check(const odp_queue_t queue[], const uint32_t num_enq[], uint32_t num,
+			odp_bool_t supported)
+{
+	odp_queue_stats_t stats[num];
+
+	stats_read_wait(queue, stats, num_enq, num, supported);
+
+	for (uint32_t i = 0; i < num; i++) {
+		if (supported) {
+			CU_ASSERT(stats[i].len <= num_enq[i]);
+			if (num_enq[i] > 0)
+				CU_ASSERT(stats[i].len > 0);
+		} else {
+			CU_ASSERT(stats[i].len == 0);
+		}
+	}
+}
+
+/* Dequeue or schedule and free all events. Returns the number of events, including events inside
+ * event vectors. */
+static uint32_t drain_events(odp_queue_t queue, odp_queue_type_t type, uint64_t wait_ns)
+{
+	uint32_t num = 0;
+
+	while (1) {
+		odp_queue_t from = queue;
+		odp_event_t ev;
+
+		if (type == ODP_QUEUE_TYPE_PLAIN)
+			ev = odp_queue_deq(queue);
+		else
+			ev = odp_schedule(&from, odp_schedule_wait_time(wait_ns));
+
+		if (ev == ODP_EVENT_INVALID)
+			break;
+
+		if (queue != ODP_QUEUE_INVALID)
+			CU_ASSERT(from == queue);
+
+		if (odp_event_type(ev) == ODP_EVENT_VECTOR)
+			num += odp_event_vector_size(odp_event_vector_from_event(ev));
+		else
+			num++;
+
+		odp_event_free(ev);
+	}
+
+	return num;
+}
+
+static void test_queue_stats(odp_queue_type_t type, odp_nonblocking_t nonblocking)
+{
+	odp_queue_capability_t *capa = &global_mem->capa;
+	odp_schedule_capability_t sched_capa;
+	odp_queue_param_t param;
+	odp_queue_t queue[STATS_NUM_QUEUES];
+	uint32_t num_enq[STATS_NUM_QUEUES];
+	const uint32_t num_zero[STATS_NUM_QUEUES] = {0};
+	uint32_t max_size, num_events = STATS_NUM_EVENTS, num_deq = 0, num_total = 0;
+	odp_bool_t supported;
+
+	if (type == ODP_QUEUE_TYPE_SCHED) {
+		CU_ASSERT_FATAL(odp_schedule_capability(&sched_capa) == 0);
+		supported = sched_capa.queue_stats.bit.stats_len;
+		max_size = sched_capa.max_queue_size;
+	} else if (nonblocking == ODP_NONBLOCKING_LF) {
+		supported = capa->plain.lockfree.stats.bit.stats_len;
+		max_size = capa->plain.lockfree.max_size;
+	} else if (nonblocking == ODP_NONBLOCKING_WF) {
+		supported = capa->plain.waitfree.stats.bit.stats_len;
+		max_size = capa->plain.waitfree.max_size;
+	} else {
+		supported = capa->plain.stats.bit.stats_len;
+		max_size = capa->plain.max_size;
+	}
+
+	if (max_size && max_size < num_events)
+		num_events = max_size;
+
+	odp_queue_param_init(&param);
+	param.type = type;
+	param.nonblocking = nonblocking;
+	param.size = num_events;
+
+	for (int i = 0; i < STATS_NUM_QUEUES; i++) {
+		queue[i] = odp_queue_create(NULL, &param);
+		CU_ASSERT_FATAL(queue[i] != ODP_QUEUE_INVALID);
+	}
+
+	stats_check(queue, num_zero, STATS_NUM_QUEUES, supported);
+
+	/* Leave every other queue empty to verify that counters are written in queue handle
+	 * order */
+	for (int i = 0; i < STATS_NUM_QUEUES; i++) {
+		num_enq[i] = 0;
+		if (i % 2) {
+			num_enq[i] = alloc_and_enqueue(queue[i], global_mem->pool, num_events);
+			CU_ASSERT(num_enq[i] == num_events);
+		}
+		num_total += num_enq[i];
+	}
+
+	stats_check(queue, num_enq, STATS_NUM_QUEUES, supported);
+	stats_check(&queue[1], &num_enq[1], STATS_NUM_QUEUES - 1, supported);
+	stats_check(&queue[1], &num_enq[1], 1, supported);
+
+	if (type == ODP_QUEUE_TYPE_PLAIN) {
+		for (int i = 0; i < STATS_NUM_QUEUES; i++)
+			num_deq += dequeue_and_free_all(queue[i]);
+	} else {
+		num_deq = drain_events(ODP_QUEUE_INVALID, type, 100 * ODP_TIME_MSEC_IN_NS);
+	}
+	CU_ASSERT(num_deq == num_total);
+
+	stats_check(queue, num_zero, STATS_NUM_QUEUES, supported);
+
+	for (int i = 0; i < STATS_NUM_QUEUES; i++)
+		CU_ASSERT(odp_queue_destroy(queue[i]) == 0);
+}
+
+static void queue_test_stats(void)
+{
+	test_queue_stats(ODP_QUEUE_TYPE_PLAIN, ODP_BLOCKING);
+}
+
+static void queue_test_stats_lf(void)
+{
+	test_queue_stats(ODP_QUEUE_TYPE_PLAIN, ODP_NONBLOCKING_LF);
+}
+
+static void queue_test_stats_wf(void)
+{
+	test_queue_stats(ODP_QUEUE_TYPE_PLAIN, ODP_NONBLOCKING_WF);
+}
+
+static void queue_test_stats_sched(void)
+{
+	test_queue_stats(ODP_QUEUE_TYPE_SCHED, ODP_BLOCKING);
+}
+
+/* Read statistics of a base queue and its aggregator queue. If 'wait_nonzero' is true, retry until
+ * the sum of the queue lengths is non-zero, or until timeout. */
+static void stats_aggr_read(const odp_queue_t queue[], odp_queue_stats_t stats[],
+			    odp_bool_t wait_nonzero)
+{
+	odp_time_t start = odp_time_local();
+
+	do {
+		memset(stats, 0xff, 2 * sizeof(odp_queue_stats_t));
+		CU_ASSERT_FATAL(odp_queue_stats(queue, stats, 2) == 0);
+	} while (wait_nonzero && stats[0].len + stats[1].len == 0 &&
+		 odp_time_diff_ns(odp_time_local(), start) < STATS_WAIT_NS);
+}
+
+static void test_queue_stats_aggr(odp_queue_type_t type)
+{
+	odp_schedule_capability_t sched_capa;
+	const odp_event_aggr_capability_t *capa;
+	odp_pool_capability_t pool_capa;
+	odp_pool_param_t pool_param;
+	odp_pool_t evv_pool;
+	odp_event_aggr_config_t aggr;
+	odp_queue_param_t param;
+	odp_queue_t queue[2]; /* Base queue and its aggregator queue */
+	odp_queue_stats_t stats[2];
+	uint32_t vector_size = STATS_NUM_EVENTS, num_enq, num_deq;
+	uint64_t timeout = 100 * ODP_TIME_MSEC_IN_NS;
+	odp_bool_t base_supported, aggr_supported, expect_nonzero;
+
+	if (type == ODP_QUEUE_TYPE_SCHED) {
+		CU_ASSERT_FATAL(odp_schedule_capability(&sched_capa) == 0);
+		capa = &sched_capa.aggr;
+		base_supported = sched_capa.queue_stats.bit.stats_len;
+	} else {
+		capa = &global_mem->capa.plain.aggr;
+		base_supported = global_mem->capa.plain.stats.bit.stats_len;
+	}
+	aggr_supported = capa->stats.bit.stats_len;
+
+	CU_ASSERT_FATAL(odp_pool_capability(&pool_capa) == 0);
+
+	if (vector_size > capa->max_size)
+		vector_size = capa->max_size;
+	if (vector_size > pool_capa.event_vector.max_size)
+		vector_size = pool_capa.event_vector.max_size;
+	if (vector_size < capa->min_size)
+		vector_size = capa->min_size;
+	if (timeout > capa->max_tmo_ns)
+		timeout = capa->max_tmo_ns;
+	if (timeout < capa->min_tmo_ns)
+		timeout = capa->min_tmo_ns;
+
+	/* Too few events to fill a vector, so events stay in the aggregator until timeout */
+	num_enq = vector_size - 1;
+
+	odp_pool_param_init(&pool_param);
+	pool_param.type = ODP_POOL_EVENT_VECTOR;
+	pool_param.event_vector.num = num_enq;
+	pool_param.event_vector.max_size = vector_size;
+	evv_pool = odp_pool_create(NULL, &pool_param);
+	CU_ASSERT_FATAL(evv_pool != ODP_POOL_INVALID);
+
+	memset(&aggr, 0, sizeof(aggr));
+	aggr.pool = evv_pool;
+	aggr.max_size = vector_size;
+	aggr.max_tmo_ns = timeout;
+	aggr.event_type = ODP_EVENT_BUFFER;
+
+	odp_queue_param_init(&param);
+	param.type = type;
+	param.size = num_enq;
+	param.num_aggr = 1;
+	param.aggr = &aggr;
+
+	queue[0] = odp_queue_create("queue_test_stats_aggr", &param);
+	CU_ASSERT_FATAL(queue[0] != ODP_QUEUE_INVALID);
+	queue[1] = odp_queue_aggr(queue[0], 0);
+	CU_ASSERT_FATAL(queue[1] != ODP_QUEUE_INVALID);
+
+	stats_aggr_read(queue, stats, false);
+	CU_ASSERT(stats[0].len == 0);
+	CU_ASSERT(stats[1].len == 0);
+
+	CU_ASSERT_FATAL(alloc_and_enqueue(queue[1], global_mem->pool, num_enq) == num_enq);
+
+	/* Enqueued events are either waiting in the aggregator or have been moved to the base
+	 * queue in event vectors due to timeout. Without timeout, events stay in the aggregator. */
+	expect_nonzero = aggr_supported && (base_supported || timeout == 0);
+
+	stats_aggr_read(queue, stats, expect_nonzero);
+	CU_ASSERT(stats[0].len <= (base_supported ? num_enq : 0));
+	CU_ASSERT(stats[1].len <= (aggr_supported ? num_enq : 0));
+	if (expect_nonzero)
+		CU_ASSERT(stats[0].len + stats[1].len > 0);
+
+	odp_time_wait_ns(timeout);
+	num_deq = drain_events(queue[0], type, timeout);
+	CU_ASSERT(num_deq <= num_enq);
+
+	/* Events that were not drained are still in the queues */
+	expect_nonzero = expect_nonzero && num_deq < num_enq;
+
+	stats_aggr_read(queue, stats, expect_nonzero);
+	CU_ASSERT(stats[0].len <= (base_supported ? num_enq - num_deq : 0));
+	CU_ASSERT(stats[1].len <= (aggr_supported ? num_enq - num_deq : 0));
+	if (expect_nonzero)
+		CU_ASSERT(stats[0].len + stats[1].len > 0);
+
+	/* TODO: use upcoming flush API to free possible pending events */
+	CU_ASSERT(odp_queue_destroy(queue[0]) == 0);
+	CU_ASSERT(odp_pool_destroy(evv_pool) == 0);
+}
+
+static void queue_test_stats_aggr_plain(void)
+{
+	test_queue_stats_aggr(ODP_QUEUE_TYPE_PLAIN);
+}
+
+static void queue_test_stats_aggr_sched(void)
+{
+	test_queue_stats_aggr(ODP_QUEUE_TYPE_SCHED);
+}
+
 odp_testinfo_t queue_suite[] = {
 	ODP_TEST_INFO(queue_test_capa),
 	ODP_TEST_INFO(queue_test_param_init),
@@ -1727,6 +2016,12 @@ odp_testinfo_t queue_suite[] = {
 	ODP_TEST_INFO_CONDITIONAL(queue_test_aggr_cfg_max_sched, check_sched_queue_aggr),
 	ODP_TEST_INFO_CONDITIONAL(queue_test_aggr_plain_queue, check_plain_queue_aggr),
 	ODP_TEST_INFO_CONDITIONAL(queue_test_aggr_sched_queue, check_sched_queue_aggr),
+	ODP_TEST_INFO(queue_test_stats),
+	ODP_TEST_INFO_CONDITIONAL(queue_test_stats_lf, check_nonblocking_lf),
+	ODP_TEST_INFO_CONDITIONAL(queue_test_stats_wf, check_nonblocking_wf),
+	ODP_TEST_INFO(queue_test_stats_sched),
+	ODP_TEST_INFO_CONDITIONAL(queue_test_stats_aggr_plain, check_plain_queue_aggr),
+	ODP_TEST_INFO_CONDITIONAL(queue_test_stats_aggr_sched, check_sched_queue_aggr),
 	ODP_TEST_INFO_NULL,
 };
 
