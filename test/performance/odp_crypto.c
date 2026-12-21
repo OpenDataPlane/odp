@@ -940,6 +940,35 @@ run_measure_one(crypto_args_t *cargs,
 	return rc < 0 ? rc : 0;
 }
 
+/**
+ * Block size in bytes for ciphers that require the cipher range to be a
+ * multiple of the block. Returns 0 when any byte length is valid.
+ */
+static unsigned int cipher_block_size(odp_cipher_alg_t alg)
+{
+	switch (alg) {
+	case ODP_CIPHER_ALG_DES:
+	case ODP_CIPHER_ALG_3DES_CBC:
+	case ODP_CIPHER_ALG_3DES_ECB:
+		return 8;
+	case ODP_CIPHER_ALG_AES_CBC:
+	case ODP_CIPHER_ALG_AES_ECB:
+		return 16;
+	default:
+		return 0;
+	}
+}
+
+static int payload_len_ok(odp_cipher_alg_t alg, unsigned int payload_length)
+{
+	unsigned int block = cipher_block_size(alg);
+
+	if (!block)
+		return 1;
+
+	return (payload_length % block) == 0;
+}
+
 static int check_cipher_params(const odp_crypto_capability_t *crypto_capa,
 			       const odp_crypto_session_param_t *param,
 			       int *bit_mode)
@@ -1059,6 +1088,19 @@ static int run_measure_one_config(test_run_arg_t *arg)
 	config->auth_in_bit_mode = 0;
 #endif
 
+	if (rc == 0 && cargs->payload_length < 0) {
+		printf("    payload length %d is invalid\n",
+		       cargs->payload_length);
+		rc = 1;
+	} else if (rc == 0 && cargs->payload_length &&
+		   !payload_len_ok(config->session.cipher_alg,
+				   (unsigned int)cargs->payload_length)) {
+		printf("    payload length %d is not a multiple of cipher block size %u\n",
+		       cargs->payload_length,
+		       cipher_block_size(config->session.cipher_alg));
+		rc = 1;
+	}
+
 	if (rc == 0)
 		rc = create_session_from_config(&session, config, cargs);
 	if (rc) {
@@ -1079,6 +1121,14 @@ static int run_measure_one_config(test_run_arg_t *arg)
 
 		print_result_header();
 		for (i = 0; i < num_payloads; i++) {
+			if (!payload_len_ok(config->session.cipher_alg,
+					    payloads[i])) {
+				printf("    payload length %u is not a multiple of "
+				       "cipher block size %u, skipped\n",
+				       payloads[i],
+				       cipher_block_size(config->session.cipher_alg));
+				continue;
+			}
 			rc = run_measure_one(cargs, config, &session,
 					     payloads[i], &result);
 			if (rc)
