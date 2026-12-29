@@ -696,6 +696,7 @@ create_session_from_config(odp_crypto_session_t *session,
 	params.cipher_iv_len   = config->session.cipher_iv_len;
 	params.auth_alg        = config->session.auth_alg;
 	params.auth_key        = config->session.auth_key;
+	params.auth_iv_len     = config->session.auth_iv_len;
 	params.auth_digest_len = config->session.auth_digest_len;
 	params.auth_aad_len    = config->session.auth_aad_len;
 
