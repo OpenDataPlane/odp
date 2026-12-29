@@ -843,6 +843,7 @@ run_measure_one(crypto_args_t *cargs,
 					ODPH_ERR("failed odp_crypto_packet_op_enq: rc = %d\n", rc);
 					if (!cargs->reuse_packet)
 						odp_packet_free(pkt);
+					rc = -1;
 					break;
 				}
 				packets_sent += rc;
@@ -853,6 +854,7 @@ run_measure_one(crypto_args_t *cargs,
 					ODPH_ERR("failed odp_crypto_packet_op: rc = %d\n", rc);
 					if (!cargs->reuse_packet)
 						odp_packet_free(pkt);
+					rc = -1;
 					break;
 				}
 				packets_sent += rc;
@@ -1096,8 +1098,7 @@ static int run_measure_one_config(test_run_arg_t *arg)
 
 static int run_thr_func(void *arg)
 {
-	run_measure_one_config((test_run_arg_t *)arg);
-	return 0;
+	return run_measure_one_config((test_run_arg_t *)arg);
 }
 
 int main(int argc, char *argv[])
@@ -1121,6 +1122,7 @@ int main(int argc, char *argv[])
 	odp_crypto_capability_t crypto_capa;
 	uint32_t max_seg_len;
 	uint32_t i;
+	int ret = EXIT_SUCCESS;
 
 	/* Let helper collect its own arguments (e.g. --odph_proc) */
 	argc = odph_parse_options(argc, argv);
@@ -1246,16 +1248,23 @@ int main(int argc, char *argv[])
 			thr_param.thr_type = ODP_THREAD_WORKER;
 
 			memset(thread_tbl, 0, sizeof(thread_tbl));
-			odph_thread_create(thread_tbl, &thr_common, &thr_param, num_workers);
+			if (odph_thread_create(thread_tbl, &thr_common, &thr_param,
+					       num_workers) != num_workers) {
+				ODPH_ERR("thread create failed.\n");
+				exit(EXIT_FAILURE);
+			}
 
-			odph_thread_join(thread_tbl, num_workers);
+			if (odph_thread_join(thread_tbl, num_workers) != num_workers)
+				ret = EXIT_FAILURE;
 		} else {
-			run_measure_one_config(&test_run_arg);
+			if (run_measure_one_config(&test_run_arg))
+				ret = EXIT_FAILURE;
 		}
 	} else {
 		for (i = 0; i < ODPH_ARRAY_SIZE(algs_config); i++) {
 			test_run_arg.crypto_alg_config = algs_config + i;
-			run_measure_one_config(&test_run_arg);
+			if (run_measure_one_config(&test_run_arg))
+				ret = EXIT_FAILURE;
 		}
 	}
 
@@ -1276,7 +1285,7 @@ int main(int argc, char *argv[])
 		exit(EXIT_FAILURE);
 	}
 
-	return 0;
+	return ret;
 }
 
 static void parse_args(int argc, char *argv[], crypto_args_t *cargs)
