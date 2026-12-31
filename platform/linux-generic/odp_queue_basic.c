@@ -31,11 +31,11 @@
 #include <odp_queue_basic_internal.h>
 #include <odp_queue_if.h>
 #include <odp_schedule_if.h>
+#include <odp_shm_internal.h>
 #include <odp_timer_internal.h>
 #include <odp_string_internal.h>
 
 #include <inttypes.h>
-#include <stdalign.h>
 #include <string.h>
 
 #define LOCK(queue_ptr)      odp_ticketlock_lock(&((queue_ptr)->lock))
@@ -137,7 +137,6 @@ static int read_config_file(queue_global_t *_odp_queue_glb)
 static int queue_init_global(void)
 {
 	uint32_t i;
-	odp_shm_t shm;
 	uint32_t lf_size = 0;
 	queue_lf_func_t *lf_func;
 	odp_queue_capability_t capa;
@@ -151,16 +150,10 @@ static int queue_init_global(void)
 	_odp_queue_inline_offset.context = offsetof(queue_entry_t,
 						    param.context);
 
-	shm = odp_shm_reserve("_odp_queue_basic_global",
-			      sizeof(queue_global_t),
-			      alignof(queue_entry_t),
-			      0);
-	if (shm == ODP_SHM_INVALID)
+	_odp_queue_glb = _odp_shm_reserve_permanent("_odp_queue_basic_global",
+						    sizeof(queue_global_t), 0);
+	if (_odp_queue_glb == NULL)
 		return -1;
-
-	_odp_queue_glb = odp_shm_addr(shm);
-
-	memset(_odp_queue_glb, 0, sizeof(queue_global_t));
 
 	for (i = 0; i < CONFIG_MAX_QUEUES; i++) {
 		/* init locks */
@@ -180,26 +173,16 @@ static int queue_init_global(void)
 		aggr_queue->type = ODP_QUEUE_TYPE_AGGR;
 	}
 
-	if (read_config_file(_odp_queue_glb)) {
-		odp_shm_free(shm);
+	if (read_config_file(_odp_queue_glb))
 		return -1;
-	}
 
-	_odp_queue_glb->queue_gbl_shm = shm;
 	mem_size = sizeof(uintptr_t) * CONFIG_MAX_QUEUES *
 		   (uint64_t)_odp_queue_glb->config.max_queue_size;
 
-	shm = odp_shm_reserve("_odp_queue_basic_rings", mem_size,
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-
-	if (shm == ODP_SHM_INVALID) {
-		odp_shm_free(_odp_queue_glb->queue_gbl_shm);
+	_odp_queue_glb->ring_data = _odp_shm_reserve_permanent("_odp_queue_basic_rings",
+							       mem_size, 0);
+	if (_odp_queue_glb->ring_data == NULL)
 		return -1;
-	}
-
-	_odp_queue_glb->queue_ring_shm = shm;
-	_odp_queue_glb->ring_data      = odp_shm_addr(shm);
 
 	lf_func = &_odp_queue_glb->queue_lf_func;
 	_odp_queue_glb->queue_lf_num  = _odp_queue_lf_init_global(&lf_size, lf_func);
@@ -241,18 +224,6 @@ static int queue_term_global(void)
 			ret = -1;
 		}
 		UNLOCK(queue);
-	}
-
-	_odp_queue_lf_term_global();
-
-	if (odp_shm_free(_odp_queue_glb->queue_ring_shm)) {
-		_ODP_ERR("shm free failed");
-		ret = -1;
-	}
-
-	if (odp_shm_free(_odp_queue_glb->queue_gbl_shm)) {
-		_ODP_ERR("shm free failed");
-		ret = -1;
 	}
 
 	return ret;

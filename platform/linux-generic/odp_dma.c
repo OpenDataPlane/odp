@@ -22,6 +22,7 @@
 #include <odp_init_internal.h>
 #include <odp_event_internal.h>
 #include <odp_pool_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 
 #include <string.h>
@@ -67,8 +68,6 @@ typedef struct ODP_ALIGNED_CACHE dma_session_t {
 } dma_session_t;
 
 typedef struct dma_global_t {
-	odp_shm_t shm;
-
 	/* Buffer pool capability and default parameters */
 	odp_pool_capability_t pool_capa;
 	odp_pool_param_t pool_param;
@@ -1030,7 +1029,6 @@ void odp_dma_compl_print(odp_dma_compl_t dma_compl)
 
 int _odp_dma_init_global(void)
 {
-	odp_shm_t shm;
 	int i;
 
 	if (odp_global_ro.disable.dma) {
@@ -1038,16 +1036,11 @@ int _odp_dma_init_global(void)
 		return 0;
 	}
 
-	shm = odp_shm_reserve("_odp_dma_global", sizeof(dma_global_t), ODP_CACHE_LINE_SIZE, 0);
-	_odp_dma_glb = odp_shm_addr(shm);
-
+	_odp_dma_glb = _odp_shm_reserve_permanent("_odp_dma_global", sizeof(dma_global_t), 0);
 	if (_odp_dma_glb == NULL) {
 		_ODP_ERR("SHM reserve failed\n");
 		return -1;
 	}
-
-	memset(_odp_dma_glb, 0, sizeof(dma_global_t));
-	_odp_dma_glb->shm = shm;
 
 	odp_pool_param_init(&_odp_dma_glb->pool_param);
 
@@ -1064,20 +1057,5 @@ int _odp_dma_init_global(void)
 
 int _odp_dma_term_global(void)
 {
-	odp_shm_t shm;
-
-	if (odp_global_ro.disable.dma)
-		return 0;
-
-	if (_odp_dma_glb == NULL)
-		return 0;
-
-	shm = _odp_dma_glb->shm;
-
-	if (odp_shm_free(shm)) {
-		_ODP_ERR("SHM free failed\n");
-		return -1;
-	}
-
 	return 0;
 }

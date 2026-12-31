@@ -82,6 +82,10 @@ int _odp_int_name_tbl_term_global(void);
 int _odp_fdserver_init_global(void);
 int _odp_fdserver_term_global(void);
 
+int _odp_shm_permanent_init_global(void);
+void _odp_shm_permanent_init_global_done(void);
+int _odp_shm_permanent_term_global(void);
+
 int _odp_ishm_init_global(const odp_init_t *init);
 int _odp_ishm_init_local(void);
 int _odp_ishm_term_global(void);

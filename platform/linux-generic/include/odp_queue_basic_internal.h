@@ -89,8 +89,6 @@ typedef struct queue_global_t {
 	uint32_t        queue_lf_num;
 	uint32_t        queue_lf_size;
 	queue_lf_func_t queue_lf_func;
-	odp_shm_t       queue_gbl_shm;
-	odp_shm_t       queue_ring_shm;
 
 	struct {
 		uint32_t max_queue_size;

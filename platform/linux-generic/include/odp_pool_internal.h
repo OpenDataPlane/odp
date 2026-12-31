@@ -118,7 +118,6 @@ typedef struct pool_t {
 
 typedef struct pool_global_t {
 	pool_t    pool[CONFIG_POOLS];
-	odp_shm_t shm;
 
 	struct {
 		uint32_t pkt_max_len;

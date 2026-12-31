@@ -179,7 +179,6 @@ typedef struct {
 /* Global variables */
 typedef struct {
 	odp_spinlock_t lock;
-	odp_shm_t      shm;
 
 	struct {
 		/* Frame start offset from base pointer at packet input */

@@ -157,6 +157,7 @@ int odp_shm_segment_info(odp_shm_t shm, uint32_t index, uint32_t num,
 void odp_shm_print_all(void)
 {
 	_odp_ishm_status("ODP shared memory allocation status:");
+	_odp_shm_permanent_print();
 }
 
 void odp_shm_print(odp_shm_t shm)

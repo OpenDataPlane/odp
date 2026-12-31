@@ -30,6 +30,7 @@
 #include <odp_global_data.h>
 #include <odp_event_internal.h>
 #include <odp_macros_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 
 #include <string.h>
@@ -238,7 +239,6 @@ typedef struct {
 	uint16_t         max_spread;
 	uint8_t          load_balance;
 	odp_atomic_u32_t grp_epoch;
-	odp_shm_t        shm;
 	odp_ticketlock_t mask_lock[NUM_SCHED_GRPS];
 	prio_q_mask_t    prio_q_mask[NUM_SCHED_GRPS][NUM_PRIO];
 
@@ -588,36 +588,26 @@ static void sched_local_init(void)
 
 static int schedule_init_global(void)
 {
-	odp_shm_t shm;
 	int i, j, grp;
 	int prefer_ratio;
 	uint32_t ring_size, num_rings;
 
 	_ODP_DBG("Schedule init ... ");
 
-	shm = odp_shm_reserve("_odp_sched_basic_global",
-			      sizeof(sched_global_t),
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-	if (shm == ODP_SHM_INVALID) {
+	sched = _odp_shm_reserve_permanent("_odp_sched_basic_global", sizeof(sched_global_t), 0);
+	if (sched == NULL) {
 		_ODP_ERR("Schedule init: Shm reserve failed.\n");
 		return -1;
 	}
 
-	sched = odp_shm_addr(shm);
-	memset(sched, 0, sizeof(sched_global_t));
-
-	if (read_config_file(sched)) {
-		odp_shm_free(shm);
+	if (read_config_file(sched))
 		return -1;
-	}
 
 	if (sched->config.order_stash_size == 0) {
 		_odp_schedule_basic_fn.ord_enq_multi = schedule_ord_enq_multi_no_stash;
 		_odp_schedule_basic_fn.ord_stash_release = schedule_ord_stash_release_no_stash;
 	}
 
-	sched->shm = shm;
 	prefer_ratio = sched->config.prefer_ratio;
 
 	/* When num_spread == 1, only spread_tbl[0] is used. */
@@ -702,8 +692,6 @@ static int schedule_init_global(void)
 
 static int schedule_term_global(void)
 {
-	int ret = 0;
-	int rc = 0;
 	int i, j, grp;
 	uint32_t ring_mask = sched->ring_mask;
 
@@ -730,13 +718,7 @@ static int schedule_term_global(void)
 		}
 	}
 
-	ret = odp_shm_free(sched->shm);
-	if (ret < 0) {
-		_ODP_ERR("Shm free failed for odp_scheduler");
-		rc = -1;
-	}
-
-	return rc;
+	return 0;
 }
 
 static int schedule_init_local(void)

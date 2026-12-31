@@ -24,6 +24,7 @@
 #include <odp_global_data.h>
 #include <odp_schedule_if.h>
 #include <odp_event_internal.h>
+#include <odp_shm_internal.h>
 
 #include <protocols/eth.h>
 #include <protocols/ip.h>
@@ -162,8 +163,6 @@ typedef struct {
 	odp_atomic_u64_t atomic_request_cnt;
 	odp_atomic_u64_t currently_serving_cnt;
 	odp_atomic_u64_t atomic_done_cnt;
-
-	odp_shm_t shm;
 } tm_global_t;
 
 static tm_global_t *tm_glb;
@@ -5064,21 +5063,15 @@ uint64_t odp_tm_wred_to_u64(odp_tm_wred_t hdl)
 
 int _odp_tm_init_global(void)
 {
-	odp_shm_t shm;
-
 	if (odp_global_ro.disable.traffic_mngr) {
 		_ODP_PRINT("\nODP traffic manager is DISABLED\n");
 		return 0;
 	}
 
-	shm = odp_shm_reserve("_odp_traffic_mng_global", sizeof(tm_global_t), 0, 0);
-	if (shm == ODP_SHM_INVALID)
+	tm_glb = _odp_shm_reserve_permanent("_odp_traffic_mng_global", sizeof(tm_global_t), 0);
+	if (tm_glb == NULL)
 		return -1;
 
-	tm_glb = odp_shm_addr(shm);
-	memset(tm_glb, 0, sizeof(tm_global_t));
-
-	tm_glb->shm = shm;
 	tm_glb->main_thread_cpu = -1;
 
 	odp_ticketlock_init(&tm_glb->queue_obj.lock);
@@ -5100,12 +5093,5 @@ int _odp_tm_init_global(void)
 
 int _odp_tm_term_global(void)
 {
-	if (odp_global_ro.disable.traffic_mngr)
-		return 0;
-
-	if (odp_shm_free(tm_glb->shm)) {
-		_ODP_ERR("shm free failed\n");
-		return -1;
-	}
 	return 0;
 }

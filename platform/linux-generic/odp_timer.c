@@ -44,6 +44,7 @@
 #include <odp_libconfig_internal.h>
 #include <odp_macros_internal.h>
 #include <odp_pool_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 #include <odp_queue_if.h>
 #include <odp_timer_internal.h>
@@ -231,7 +232,6 @@ typedef struct timer_pool_s {
 
 typedef struct timer_global_t {
 	odp_ticketlock_t lock;
-	odp_shm_t shm;
 	/* Max timer resolution in nanoseconds */
 	uint64_t highest_res_ns;
 	uint64_t highest_res_hz;
@@ -2215,7 +2215,6 @@ void odp_timeout_print(odp_timeout_t tmo)
 
 int _odp_timer_init_global(const odp_init_t *params)
 {
-	odp_shm_t shm;
 	odp_time_t time;
 	const char *conf_str;
 	uint32_t i;
@@ -2227,19 +2226,13 @@ int _odp_timer_init_global(const odp_init_t *params)
 		return 0;
 	}
 
-	shm = odp_shm_reserve("_odp_timer_global", sizeof(timer_global_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	timer_global = odp_shm_addr(shm);
-
+	timer_global = _odp_shm_reserve_permanent("_odp_timer_global", sizeof(timer_global_t), 0);
 	if (timer_global == NULL) {
 		_ODP_ERR("Shm reserve failed for odp_timer\n");
 		return -1;
 	}
 
-	memset(timer_global, 0, sizeof(timer_global_t));
 	odp_ticketlock_init(&timer_global->lock);
-	timer_global->shm = shm;
 	timer_global->highest_res_ns = MAX_INLINE_RES_NS;
 	timer_global->highest_tp_idx = -1;
 
@@ -2260,7 +2253,7 @@ int _odp_timer_init_global(const odp_init_t *params)
 	conf_str =  "timer.inline";
 	if (!_odp_libconfig_lookup_int(conf_str, &val)) {
 		_ODP_ERR("Config option '%s' not found.\n", conf_str);
-		goto error;
+		return -1;
 	}
 	timer_global->use_inline_timers = val;
 	_ODP_PRINT("  %s: %i\n", conf_str, val);
@@ -2268,7 +2261,7 @@ int _odp_timer_init_global(const odp_init_t *params)
 	conf_str =  "timer.inline_poll_interval";
 	if (!_odp_libconfig_lookup_int(conf_str, &val)) {
 		_ODP_ERR("Config option '%s' not found.\n", conf_str);
-		goto error;
+		return -1;
 	}
 	timer_global->poll_interval = val;
 	_ODP_PRINT("  %s: %i\n", conf_str, val);
@@ -2276,7 +2269,7 @@ int _odp_timer_init_global(const odp_init_t *params)
 	conf_str =  "timer.inline_poll_interval_nsec";
 	if (!_odp_libconfig_lookup_int(conf_str, &val)) {
 		_ODP_ERR("Config option '%s' not found.\n", conf_str);
-		goto error;
+		return -1;
 	}
 	timer_global->poll_interval_nsec = val;
 	timer_global->poll_interval_time =
@@ -2286,7 +2279,7 @@ int _odp_timer_init_global(const odp_init_t *params)
 	conf_str =  "timer.inline_thread_type";
 	if (!_odp_libconfig_lookup_int(conf_str, &val)) {
 		_ODP_ERR("Config option '%s' not found.\n", conf_str);
-		goto error;
+		return -1;
 	}
 	timer_global->thread_type = val;
 	_ODP_PRINT("  %s: %i\n", conf_str, val);
@@ -2302,10 +2295,6 @@ int _odp_timer_init_global(const odp_init_t *params)
 	timer_global->max_base_hz    = timer_global->highest_res_hz;
 
 	return 0;
-
-error:
-	odp_shm_free(shm);
-	return -1;
 }
 
 int _odp_timer_term_global(void)
@@ -2338,11 +2327,6 @@ int _odp_timer_term_global(void)
 				rc = -1;
 			}
 		}
-	}
-
-	if (odp_shm_free(timer_global->shm)) {
-		_ODP_ERR("Shm free failed for timer_global\n");
-		return -1;
 	}
 
 	return rc;

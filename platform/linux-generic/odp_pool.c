@@ -379,23 +379,12 @@ static int read_config_file(pool_global_t *pool_glb)
 int _odp_pool_init_global(void)
 {
 	uint32_t i;
-	odp_shm_t shm;
 
-	shm = odp_shm_reserve("_odp_pool_global",
-			      sizeof(pool_global_t),
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-
-	_odp_pool_glb = odp_shm_addr(shm);
-
+	_odp_pool_glb = _odp_shm_reserve_permanent("_odp_pool_global", sizeof(pool_global_t), 0);
 	if (_odp_pool_glb == NULL)
 		return -1;
 
-	memset(_odp_pool_glb, 0, sizeof(pool_global_t));
-	_odp_pool_glb->shm = shm;
-
 	if (read_config_file(_odp_pool_glb)) {
-		odp_shm_free(shm);
 		_odp_pool_glb = NULL;
 		return -1;
 	}
@@ -423,7 +412,6 @@ int _odp_pool_term_global(void)
 {
 	int i;
 	pool_t *pool;
-	int ret = 0;
 	int rc = 0;
 
 	if (_odp_pool_glb == NULL)
@@ -438,12 +426,6 @@ int _odp_pool_term_global(void)
 			rc = -1;
 		}
 		UNLOCK(&pool->lock);
-	}
-
-	ret = odp_shm_free(_odp_pool_glb->shm);
-	if (ret < 0) {
-		_ODP_ERR("SHM free failed\n");
-		rc = -1;
 	}
 
 	return rc;

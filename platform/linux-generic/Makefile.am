@@ -274,6 +274,7 @@ __LIB__libodp_linux_la_SOURCES = \
 			   odp_schedule_if.c \
 			   odp_schedule_sp.c \
 			   odp_shared_memory.c \
+			   odp_shm_permanent.c \
 			   odp_sorted_list.c \
 			   odp_stash.c \
 			   odp_std.c \

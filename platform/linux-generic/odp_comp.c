@@ -15,6 +15,7 @@
 #include <odp_global_data.h>
 #include <odp_init_internal.h>
 #include <odp_packet_internal.h>
+#include <odp_shm_internal.h>
 
 #include "miniz/miniz.h"
 
@@ -53,7 +54,6 @@ struct odp_comp_generic_session {
 
 typedef struct odp_comp_global_s {
 	odp_spinlock_t                lock;
-	odp_shm_t global_shm;
 	odp_comp_generic_session_t *free;
 	odp_comp_generic_session_t  sessions[MAX_SESSIONS];
 } odp_comp_global_t;
@@ -598,8 +598,6 @@ int odp_comp_result(odp_comp_packet_result_t *result,
 
 int _odp_comp_init_global(void)
 {
-	size_t mem_size;
-	odp_shm_t shm;
 	int idx;
 
 	if (odp_global_ro.disable.compress) {
@@ -607,18 +605,9 @@ int _odp_comp_init_global(void)
 		return 0;
 	}
 
-	/* Calculate the memory size we need */
-	mem_size = sizeof(*global);
-
-	/* Allocate our globally shared memory */
-	shm = odp_shm_reserve("_odp_comp_global", mem_size,
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	global = odp_shm_addr(shm);
-
-	/* Clear it out */
-	memset(global, 0, mem_size);
-	global->global_shm = shm;
+	global = _odp_shm_reserve_permanent("_odp_comp_global", sizeof(*global), 0);
+	if (global == NULL)
+		return -1;
 
 	/* Initialize free list and lock */
 	for (idx = 0; idx < MAX_SESSIONS; idx++) {
@@ -633,7 +622,6 @@ int _odp_comp_init_global(void)
 int _odp_comp_term_global(void)
 {
 	int rc = 0;
-	int ret;
 	int count = 0;
 	odp_comp_generic_session_t *session;
 
@@ -645,12 +633,6 @@ int _odp_comp_term_global(void)
 
 	if (count != MAX_SESSIONS) {
 		_ODP_ERR("comp sessions still active\n");
-		rc = -1;
-	}
-
-	ret = odp_shm_free(global->global_shm);
-	if (ret < 0) {
-		_ODP_ERR("shm free failed for comp_pool\n");
 		rc = -1;
 	}
 

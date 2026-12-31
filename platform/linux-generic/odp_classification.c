@@ -22,6 +22,7 @@
 #include <odp_parse_internal.h>
 #include <odp_classification_datamodel.h>
 #include <odp_classification_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 #include <protocols/eth.h>
 #include <protocols/ip.h>
@@ -92,18 +93,12 @@ pmr_t *get_pmr_entry_internal(odp_pmr_t pmr)
 
 int _odp_classification_init_global(void)
 {
-	odp_shm_t shm;
 	int i;
 
-	shm = odp_shm_reserve("_odp_cls_global", sizeof(cls_global_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-	if (shm == ODP_SHM_INVALID)
+	_odp_cls_global = _odp_shm_reserve_permanent("_odp_cls_global", sizeof(cls_global_t), 0);
+	if (_odp_cls_global == NULL)
 		return -1;
 
-	_odp_cls_global = odp_shm_addr(shm);
-	memset(_odp_cls_global, 0, sizeof(cls_global_t));
-
-	_odp_cls_global->shm = shm;
 	cos_tbl       = &_odp_cls_global->cos_tbl;
 	pmr_tbl       = &_odp_cls_global->pmr_tbl;
 	queue_grp_tbl = &_odp_cls_global->queue_grp_tbl;
@@ -127,11 +122,6 @@ int _odp_classification_init_global(void)
 
 int _odp_classification_term_global(void)
 {
-	if (_odp_cls_global && odp_shm_free(_odp_cls_global->shm)) {
-		_ODP_ERR("shm free failed\n");
-		return -1;
-	}
-
 	return 0;
 }
 
