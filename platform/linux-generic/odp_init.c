@@ -28,6 +28,7 @@ enum init_stage {
 	SYSINFO_INIT,
 	CPU_CYCLES_INIT,
 	TIME_INIT,
+	SHM_PERMANENT_INIT,
 	ISHM_INIT,
 	FDSERVER_INIT,
 	GLOBAL_RW_DATA_INIT,
@@ -307,6 +308,13 @@ static int term_global(enum init_stage stage)
 		}
 		/* Fall through */
 
+	case SHM_PERMANENT_INIT:
+		if (_odp_shm_permanent_term_global()) {
+			_ODP_ERR("ODP permanent shm term failed.\n");
+			rc = -1;
+		}
+		/* Fall through */
+
 	case TIME_INIT:
 		if (_odp_time_term_global()) {
 			_ODP_ERR("ODP time term failed.\n");
@@ -397,6 +405,12 @@ int odp_init_global(odp_instance_t *instance,
 		goto init_failed;
 	}
 	stage = TIME_INIT;
+
+	if (_odp_shm_permanent_init_global()) {
+		_ODP_ERR("ODP permanent shm init failed.\n");
+		goto init_failed;
+	}
+	stage = SHM_PERMANENT_INIT;
 
 	if (_odp_ishm_init_global(params)) {
 		_ODP_ERR("ODP ishm init failed.\n");
@@ -535,6 +549,8 @@ int odp_init_global(odp_instance_t *instance,
 		goto init_failed;
 	}
 	stage = ML_INIT;
+
+	_odp_shm_permanent_init_global_done();
 
 	*instance = (odp_instance_t)odp_global_ro.main_pid;
 

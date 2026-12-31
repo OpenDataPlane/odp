@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Copyright (c) 2016-2018 Linaro Limited
- * Copyright (c) 2019-2025 Nokia
+ * Copyright (c) 2019-2026 Nokia
  */
 
 /* This file handles the internal shared memory: internal shared memory
@@ -2252,6 +2252,8 @@ int32_t odp_system_meminfo(odp_system_meminfo_t *info, odp_system_memblock_t mem
 	}
 
 	odp_spinlock_unlock(&ishm_tbl->lock);
+
+	num = _odp_shm_permanent_meminfo(memblock, num, max_num, &len_total, &lost_total);
 
 	info->total_mapped   = len_total;
 	info->total_used     = len_total;
