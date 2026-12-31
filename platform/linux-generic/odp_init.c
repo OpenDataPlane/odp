@@ -16,6 +16,7 @@
 #include <odp_init_internal.h>
 #include <odp_schedule_if.h>
 #include <odp_libconfig_internal.h>
+#include <odp_shm_internal.h>
 
 #include <string.h>
 #include <stdio.h>
@@ -106,38 +107,18 @@ void odp_init_param_init(odp_init_t *param)
 
 static int global_rw_data_init(void)
 {
-	odp_shm_t shm;
-
-	shm = odp_shm_reserve("_odp_global_rw_data",
-			      sizeof(odp_global_data_rw_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	odp_global_rw = odp_shm_addr(shm);
+	odp_global_rw = _odp_shm_reserve_permanent("_odp_global_rw_data",
+						   sizeof(odp_global_data_rw_t), 0);
 	if (odp_global_rw == NULL) {
 		_ODP_ERR("Global RW data shm reserve failed.\n");
 		return -1;
 	}
-
-	memset(odp_global_rw, 0, sizeof(odp_global_data_rw_t));
 
 	return 0;
 }
 
 static int global_rw_data_term(void)
 {
-	odp_shm_t shm;
-
-	shm = odp_shm_lookup("_odp_global_rw_data");
-	if (shm == ODP_SHM_INVALID) {
-		_ODP_ERR("Unable to find global RW data shm.\n");
-		return -1;
-	}
-
-	if (odp_shm_free(shm)) {
-		_ODP_ERR("Global RW data shm free failed.\n");
-		return -1;
-	}
-
 	return 0;
 }
 

@@ -22,6 +22,7 @@
 #include <ring/odp_ring_mpmc_rst_u32_internal.h>
 #include <odp_timer_internal.h>
 #include <odp_queue_basic_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 #include <odp_global_data.h>
 
@@ -116,7 +117,6 @@ typedef struct {
 
 	prio_queue_t  prio_queue[NUM_GROUP][NUM_PRIO];
 	sched_group_t sched_group;
-	odp_shm_t     shm;
 	/* Scheduler interface config options (not used in fast path) */
 	schedule_config_t config_if;
 	uint32_t num_grps;
@@ -160,24 +160,16 @@ static inline uint32_t index_from_ring_idx(uint32_t *index, uint32_t ring_idx)
 static int init_global(void)
 {
 	int i, j;
-	odp_shm_t shm;
 	sched_group_t *sched_group = NULL;
 
 	_ODP_DBG("Using SP scheduler\n");
 
-	shm = odp_shm_reserve("_odp_sched_sp_global",
-			      sizeof(sched_global_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	sched_global = odp_shm_addr(shm);
-
+	sched_global = _odp_shm_reserve_permanent("_odp_sched_sp_global",
+						  sizeof(sched_global_t), 0);
 	if (sched_global == NULL) {
 		_ODP_ERR("Schedule init: Shm reserve failed.\n");
 		return -1;
 	}
-
-	memset(sched_global, 0, sizeof(sched_global_t));
-	sched_global->shm = shm;
 
 	for (i = 0; i < NUM_QUEUE; i++) {
 		sched_global->queue_cmd[i].type     = CMD_QUEUE;
@@ -250,7 +242,7 @@ static int init_local(void)
 static int term_global(void)
 {
 	odp_event_t event;
-	int qi, ret = 0;
+	int qi;
 
 	for (qi = 0; qi < NUM_QUEUE; qi++) {
 		int report = 1;
@@ -266,13 +258,7 @@ static int term_global(void)
 		}
 	}
 
-	ret = odp_shm_free(sched_global->shm);
-	if (ret < 0) {
-		_ODP_ERR("Shm free failed for sp_scheduler");
-		ret = -1;
-	}
-
-	return ret;
+	return 0;
 }
 
 static int term_local(void)

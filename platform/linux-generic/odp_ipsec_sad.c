@@ -17,6 +17,7 @@
 #include <odp_debug_internal.h>
 #include <odp_ipsec_internal.h>
 #include <odp_macros_internal.h>
+#include <odp_shm_internal.h>
 #include <ring/odp_ring_mpmc_u32_internal.h>
 #include <odp_global_data.h>
 
@@ -109,7 +110,6 @@ typedef struct ipsec_sa_table_t {
 		odp_spinlock_t lock;
 	} sa_freelist;
 	uint32_t max_num_sa;
-	odp_shm_t shm;
 	ipsec_thread_local_t per_thread[];
 } ipsec_sa_table_t;
 
@@ -161,7 +161,6 @@ int _odp_ipsec_sad_init_global(void)
 	uint32_t max_num_sa = CONFIG_IPSEC_MAX_NUM_SA;
 	uint64_t shm_size;
 	unsigned int thread_count_max = odp_thread_count_max();
-	odp_shm_t shm;
 	unsigned i;
 
 	if (odp_global_ro.disable.ipsec)
@@ -179,16 +178,10 @@ int _odp_ipsec_sad_init_global(void)
 	shm_size = sizeof(ipsec_sa_table_t) +
 		sizeof(ipsec_thread_local_t) * thread_count_max;
 
-	shm = odp_shm_reserve("_odp_ipsec_sa_table",
-			      shm_size,
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-	if (shm == ODP_SHM_INVALID)
+	ipsec_sa_tbl = _odp_shm_reserve_permanent("_odp_ipsec_sa_table", shm_size, 0);
+	if (ipsec_sa_tbl == NULL)
 		return -1;
 
-	ipsec_sa_tbl = odp_shm_addr(shm);
-	memset(ipsec_sa_tbl, 0, sizeof(ipsec_sa_table_t));
-	ipsec_sa_tbl->shm = shm;
 	ipsec_sa_tbl->max_num_sa = max_num_sa;
 
 	ring_mpmc_u32_init(&ipsec_sa_tbl->hot.ipv4_id_ring);
@@ -238,7 +231,6 @@ int _odp_ipsec_sad_term_global(void)
 {
 	uint32_t i;
 	ipsec_sa_t *ipsec_sa;
-	int ret = 0;
 	int rc = 0;
 
 	if (odp_global_ro.disable.ipsec)
@@ -253,12 +245,6 @@ int _odp_ipsec_sad_term_global(void)
 			rc = -1;
 		}
 		odp_atomic_store_u32(&ipsec_sa->state, IPSEC_SA_STATE_FREE);
-	}
-
-	ret = odp_shm_free(ipsec_sa_tbl->shm);
-	if (ret < 0) {
-		_ODP_ERR("shm free failed");
-		rc = -1;
 	}
 
 	return rc;

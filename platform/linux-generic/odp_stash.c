@@ -16,6 +16,7 @@
 #include <odp_init_internal.h>
 #include <odp_libconfig_internal.h>
 #include <odp_macros_internal.h>
+#include <odp_shm_internal.h>
 #include <ring/odp_ring_mpmc_u32_internal.h>
 #include <ring/odp_ring_mpmc_u64_internal.h>
 #include <ring/odp_ring_mpsc_u32_internal.h>
@@ -118,7 +119,6 @@ typedef struct ODP_ALIGNED_CACHE stash_t {
 
 typedef struct stash_global_t {
 	odp_ticketlock_t  lock;
-	odp_shm_t         shm;
 	uint32_t          max_num;
 	uint32_t          max_num_obj;
 	uint32_t          num_internal;
@@ -142,7 +142,6 @@ static inline odp_stash_t stash_handle(stash_t *stash)
 
 int _odp_stash_init_global(void)
 {
-	odp_shm_t shm;
 	uint32_t max_num, max_num_obj;
 	const char *str;
 	uint64_t ring_max_size, stash_max_size, stash_data_size, offset;
@@ -201,18 +200,13 @@ int _odp_stash_init_global(void)
 						 (ring_max_size * sizeof(uint64_t)));
 	stash_data_size = max_num * stash_max_size;
 
-	shm = odp_shm_reserve("_odp_stash_global", sizeof(stash_global_t) + stash_data_size,
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	stash_global = odp_shm_addr(shm);
-
+	stash_global = _odp_shm_reserve_permanent("_odp_stash_global",
+						  sizeof(stash_global_t) + stash_data_size, 0);
 	if (stash_global == NULL) {
 		_ODP_ERR("SHM reserve of stash global data failed\n");
 		return -1;
 	}
 
-	memset(stash_global, 0, sizeof(stash_global_t));
-	stash_global->shm = shm;
 	stash_global->max_num = max_num;
 	stash_global->max_num_obj = max_num_obj;
 	stash_global->num_internal = internal_stashes;
@@ -232,17 +226,6 @@ int _odp_stash_init_global(void)
 
 int _odp_stash_term_global(void)
 {
-	if (odp_global_ro.disable.stash)
-		return 0;
-
-	if (stash_global == NULL)
-		return 0;
-
-	if (odp_shm_free(stash_global->shm)) {
-		_ODP_ERR("SHM free failed\n");
-		return -1;
-	}
-
 	return 0;
 }
 

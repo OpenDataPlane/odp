@@ -21,6 +21,7 @@
 #include <odp_classification_internal.h>
 #include <odp_libconfig_internal.h>
 #include <odp_schedule_if.h>
+#include <odp_shm_internal.h>
 
 #include <protocols/eth.h>
 #include <protocols/ip.h>
@@ -2956,30 +2957,18 @@ static int read_config_file(ipsec_global_t *global)
 
 int _odp_ipsec_init_global(void)
 {
-	odp_shm_t shm;
-
 	if (odp_global_ro.disable.ipsec)
 		return 0;
 
-	shm = odp_shm_reserve("_odp_ipsec_global", sizeof(*ipsec_global),
-			      ODP_CACHE_LINE_SIZE, 0);
-	if (shm == ODP_SHM_INVALID) {
+	ipsec_global = _odp_shm_reserve_permanent("_odp_ipsec_global", sizeof(*ipsec_global), 0);
+	if (ipsec_global == NULL) {
 		_ODP_ERR("Shm reserve failed for odp_ipsec\n");
 		return -1;
 	}
-	ipsec_global = odp_shm_addr(shm);
-	if (ipsec_global == NULL) {
-		_ODP_ERR("ipsec: odp_shm_addr() failed\n");
-		odp_shm_free(shm);
-		return -1;
-	}
-	memset(ipsec_global, 0, sizeof(*ipsec_global));
 	ipsec_config = &ipsec_global->ipsec_config;
 
-	if (read_config_file(ipsec_global)) {
-		odp_shm_free(shm);
+	if (read_config_file(ipsec_global))
 		return -1;
-	}
 
 	memset(&default_out_opt, 0, sizeof(default_out_opt));
 
@@ -2988,18 +2977,6 @@ int _odp_ipsec_init_global(void)
 
 int _odp_ipsec_term_global(void)
 {
-	odp_shm_t shm;
-
-	if (odp_global_ro.disable.ipsec)
-		return 0;
-
-	shm = odp_shm_lookup("_odp_ipsec_global");
-
-	if (shm == ODP_SHM_INVALID || odp_shm_free(shm)) {
-		_ODP_ERR("Shm free failed for odp_ipsec");
-		return -1;
-	}
-
 	return 0;
 }
 

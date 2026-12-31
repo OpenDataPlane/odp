@@ -26,6 +26,7 @@
 #include <odp_libconfig_internal.h>
 #include <odp_macros_internal.h>
 #include <odp_pool_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_string_internal.h>
 
 #pragma GCC diagnostic push
@@ -122,8 +123,6 @@ typedef struct ml_model_t {
 } ml_model_t;
 
 typedef struct ml_global_t {
-	odp_shm_t		shm;
-
 	odp_ml_capability_t	capa;
 	odp_ml_config_t		ml_config;
 
@@ -2613,7 +2612,6 @@ int _odp_ml_init_global(void)
 {
 	int i;
 	OrtEnv *env;
-	odp_shm_t shm;
 	OrtStatus *status;
 	const OrtApi *ort_api;
 
@@ -2622,38 +2620,33 @@ int _odp_ml_init_global(void)
 		return 0;
 	}
 
-	shm = odp_shm_reserve("_odp_ml_global", sizeof(ml_global_t), ODP_CACHE_LINE_SIZE, 0);
-	_odp_ml_glb = odp_shm_addr(shm);
-
+	_odp_ml_glb = _odp_shm_reserve_permanent("_odp_ml_global", sizeof(ml_global_t), 0);
 	if (_odp_ml_glb == NULL) {
 		_ODP_ERR("SHM reserve failed for odp_ml\n");
 		return -1;
 	}
 
-	memset(_odp_ml_glb, 0, sizeof(ml_global_t));
-	_odp_ml_glb->shm = shm;
-
 	if (odp_ml_capability(&_odp_ml_glb->capa)) {
 		_ODP_ERR("ML capability failed\n");
-		goto error;
+		return -1;
 	}
 
 	odp_pool_param_init(&_odp_ml_glb->pool_param);
 
 	if (read_config_file(&_odp_ml_glb->ort_run_opts))
-		goto error;
+		return -1;
 
 	ort_api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
 	if (!ort_api) {
 		_ODP_ERR("Failed to init ONNX Runtime engine.\n");
-		goto error;
+		return -1;
 	}
 	_odp_ml_glb->ort_api = ort_api;
 
 	status = ort_api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "Default", &env);
 	if (check_ortstatus(status) || !env) {
 		_ODP_ERR("ort_api->CreateEnv() failed.\n");
-		goto error;
+		return -1;
 	}
 	_odp_ml_glb->env = env;
 
@@ -2661,12 +2654,6 @@ int _odp_ml_init_global(void)
 		odp_ticketlock_init(&_odp_ml_glb->models[i].lock);
 
 	return 0;
-
-error:
-	if (odp_shm_free(_odp_ml_glb->shm))
-		_ODP_ERR("Shm free failed for odp_ml\n");
-
-	return -1;
 }
 
 int _odp_ml_term_global(void)
@@ -2679,11 +2666,6 @@ int _odp_ml_term_global(void)
 
 	if (_odp_ml_glb->env)
 		_odp_ml_glb->ort_api->ReleaseEnv(_odp_ml_glb->env);
-
-	if (odp_shm_free(_odp_ml_glb->shm)) {
-		_ODP_ERR("Shm free failed for odp_ml\n");
-		return -1;
-	}
 
 	return 0;
 }

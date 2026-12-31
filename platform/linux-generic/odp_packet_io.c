@@ -36,6 +36,7 @@
 #include <odp_queue_if.h>
 #include <odp_queue_basic_internal.h>
 #include <odp_schedule_if.h>
+#include <odp_shm_internal.h>
 
 #include <ifaddrs.h>
 #include <inttypes.h>
@@ -127,17 +128,11 @@ int _odp_pktio_init_global(void)
 {
 	pktio_entry_t *pktio_entry;
 	int i;
-	odp_shm_t shm;
 	int pktio_if = 0;
 
-	shm = odp_shm_reserve("_odp_pktio_global", sizeof(pktio_global_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-	if (shm == ODP_SHM_INVALID)
+	pktio_global = _odp_shm_reserve_permanent("_odp_pktio_global", sizeof(pktio_global_t), 0);
+	if (pktio_global == NULL)
 		return -1;
-
-	pktio_global = odp_shm_addr(shm);
-	memset(pktio_global, 0, sizeof(pktio_global_t));
-	pktio_global->shm = shm;
 
 	odp_spinlock_init(&pktio_global->lock);
 
@@ -178,7 +173,6 @@ err:
 		if (term && term())
 			_ODP_ERR("failed to terminate pktio type %d\n", i);
 	}
-	odp_shm_free(shm);
 	pktio_global = NULL;
 	return -1;
 }
@@ -1480,7 +1474,6 @@ void odp_pktio_print(odp_pktio_t hdl)
 
 int _odp_pktio_term_global(void)
 {
-	odp_shm_t shm;
 	int i, pktio_if;
 	int ret = 0;
 
@@ -1520,11 +1513,6 @@ int _odp_pktio_term_global(void)
 		if (ret)
 			_ODP_ERR("Failed to terminate pcapng\n");
 	}
-
-	shm = pktio_global->shm;
-	ret = odp_shm_free(shm);
-	if (ret != 0)
-		_ODP_ERR("shm free failed\n");
 
 	return ret;
 }

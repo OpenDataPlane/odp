@@ -11,6 +11,7 @@
 #include <odp_debug_internal.h>
 #include <odp_event_internal.h>
 #include <odp_queue_basic_internal.h>
+#include <odp_shm_internal.h>
 #include <odp_types_internal.h>
 
 #include <string.h>
@@ -96,7 +97,6 @@ typedef struct ODP_ALIGNED_CACHE {
 /* Lock-free queue globals */
 typedef struct ODP_ALIGNED_CACHE {
 	queue_lf_t queue_lf[QUEUE_LF_NUM];
-	odp_shm_t  shm;
 
 } queue_lf_global_t;
 
@@ -263,7 +263,6 @@ static uint32_t queue_lf_length(odp_queue_t handle)
 uint32_t _odp_queue_lf_init_global(uint32_t *queue_lf_size,
 				   queue_lf_func_t *lf_func)
 {
-	odp_shm_t shm;
 	int lockfree;
 
 	/* 16 byte lockfree CAS operation is needed. */
@@ -275,16 +274,10 @@ uint32_t _odp_queue_lf_init_global(uint32_t *queue_lf_size,
 	if (!lockfree)
 		return 0;
 
-	shm = odp_shm_reserve("_odp_queues_lf_global", sizeof(queue_lf_global_t),
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-	if (shm == ODP_SHM_INVALID)
+	queue_lf_glb = _odp_shm_reserve_permanent("_odp_queues_lf_global",
+						  sizeof(queue_lf_global_t), 0);
+	if (queue_lf_glb == NULL)
 		return 0;
-
-	queue_lf_glb = odp_shm_addr(shm);
-	memset(queue_lf_glb, 0, sizeof(queue_lf_global_t));
-
-	queue_lf_glb->shm = shm;
 
 	memset(lf_func, 0, sizeof(queue_lf_func_t));
 	lf_func->enq       = queue_lf_enq;
@@ -296,19 +289,6 @@ uint32_t _odp_queue_lf_init_global(uint32_t *queue_lf_size,
 	*queue_lf_size = RING_LF_SIZE;
 
 	return QUEUE_LF_NUM;
-}
-
-void _odp_queue_lf_term_global(void)
-{
-	odp_shm_t shm;
-
-	if (queue_lf_glb == NULL)
-		return;
-
-	shm = queue_lf_glb->shm;
-
-	if (odp_shm_free(shm) < 0)
-		_ODP_ERR("shm free failed");
 }
 
 static void init_queue(queue_lf_t *queue_lf)

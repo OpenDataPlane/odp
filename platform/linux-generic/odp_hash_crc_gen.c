@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <inttypes.h>
-#include <string.h>
 
 #include <odp/api/hash.h>
 #include <odp/api/hints.h>
@@ -14,6 +13,7 @@
 
 #include <odp_debug_internal.h>
 #include <odp_init_internal.h>
+#include <odp_shm_internal.h>
 
 typedef struct crc_table_t {
 	uint32_t crc[256];
@@ -21,7 +21,6 @@ typedef struct crc_table_t {
 	uint32_t poly;
 	int      reflect;
 	odp_rwlock_t rwlock;
-	odp_shm_t shm;
 
 } crc_table_t;
 
@@ -29,21 +28,12 @@ static crc_table_t *crc_table;
 
 int _odp_hash_init_global(void)
 {
-	odp_shm_t shm;
-
-	shm = odp_shm_reserve("_odp_hash_crc_gen", sizeof(crc_table_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	crc_table = odp_shm_addr(shm);
-
+	crc_table = _odp_shm_reserve_permanent("_odp_hash_crc_gen", sizeof(crc_table_t), 0);
 	if (crc_table == NULL) {
 		_ODP_ERR("Shm reserve failed for odp_hash_crc_gen\n");
 		return -1;
 	}
 
-	memset(crc_table, 0, sizeof(crc_table_t));
-
-	crc_table->shm = shm;
 	odp_rwlock_init(&crc_table->rwlock);
 
 	return 0;
@@ -51,11 +41,6 @@ int _odp_hash_init_global(void)
 
 int _odp_hash_term_global(void)
 {
-	if (odp_shm_free(crc_table->shm)) {
-		_ODP_ERR("Shm free failed for odp_hash_crc_gen\n");
-		return -1;
-	}
-
 	return 0;
 }
 

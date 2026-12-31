@@ -22,6 +22,7 @@
 #include <odp_init_internal.h>
 #include <odp_libconfig_internal.h>
 #include <odp_schedule_if.h>
+#include <odp_shm_internal.h>
 
 #include <errno.h>
 #include <sched.h>
@@ -57,7 +58,6 @@ __thread _odp_thread_state_t *_odp_this_thread;
 
 int _odp_thread_init_global(void)
 {
-	odp_shm_t shm;
 	int num_max = 0;
 	const char *str = "system.thread_count_max";
 
@@ -72,16 +72,11 @@ int _odp_thread_init_global(void)
 	if (num_max > ODP_THREAD_COUNT_MAX)
 		num_max = ODP_THREAD_COUNT_MAX;
 
-	shm = odp_shm_reserve("_odp_thread_global",
-			      sizeof(thread_globals_t),
-			      ODP_CACHE_LINE_SIZE, 0);
-
-	thread_globals = odp_shm_addr(shm);
-
+	thread_globals = _odp_shm_reserve_permanent("_odp_thread_global",
+						    sizeof(thread_globals_t), 0);
 	if (thread_globals == NULL)
 		return -1;
 
-	memset(thread_globals, 0, sizeof(thread_globals_t));
 	odp_atomic_init_u32(&thread_globals->num, 0);
 	odp_atomic_init_u32(&thread_globals->num_worker, 0);
 	odp_atomic_init_u32(&thread_globals->num_control, 0);
@@ -95,17 +90,13 @@ int _odp_thread_init_global(void)
 
 int _odp_thread_term_global(void)
 {
-	int ret, num;
+	int num;
 
 	num = odp_atomic_load_u32(&thread_globals->num);
 	if (num)
 		_ODP_ERR("%u threads have not called odp_term_local().\n", num);
 
-	ret = odp_shm_free(odp_shm_lookup("_odp_thread_global"));
-	if (ret < 0)
-		_ODP_ERR("shm free failed for _odp_thread_globals");
-
-	return ret;
+	return 0;
 }
 
 static int alloc_id(odp_thread_type_t type)

@@ -201,7 +201,6 @@ typedef struct cls_global_t {
 	cos_tbl_t cos_tbl;
 	pmr_tbl_t pmr_tbl;
 	_cls_queue_grp_tbl_t queue_grp_tbl;
-	odp_shm_t shm;
 
 } cls_global_t;
 

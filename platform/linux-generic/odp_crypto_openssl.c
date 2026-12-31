@@ -23,6 +23,7 @@
 #include <odp_macros_internal.h>
 #include <odp_packet_internal.h>
 #include <odp_pending_queue_internal.h>
+#include <odp_shm_internal.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -2413,7 +2414,6 @@ static int crypto_init_global_algs(void)
 int _odp_crypto_init_global(void)
 {
 	size_t mem_size;
-	odp_shm_t shm;
 	int idx;
 
 	if (odp_global_ro.disable.crypto) {
@@ -2433,23 +2433,14 @@ int _odp_crypto_init_global(void)
 	mem_size += _odp_pending_queue_mem_size(max_pending);
 
 	/* Allocate our globally shared memory */
-	shm = odp_shm_reserve("_odp_crypto_ssl_global", mem_size,
-			      ODP_CACHE_LINE_SIZE,
-			      0);
-	if (ODP_SHM_INVALID == shm) {
+	global = _odp_shm_reserve_permanent("_odp_crypto_ssl_global", mem_size, 0);
+	if (global == NULL) {
 		_ODP_ERR("unable to allocate crypto pool\n");
 		return -1;
 	}
 
-	global = odp_shm_addr(shm);
-
-	/* Clear it out */
-	memset(global, 0, mem_size);
-
-	if (crypto_init_global_algs()) {
-		odp_shm_free(shm);
+	if (crypto_init_global_algs())
 		return -1;
-	}
 
 	_odp_pending_queue_init(&global->pending, max_pending,
 				free_completion, &global->flexible_data);
@@ -2467,7 +2458,6 @@ int _odp_crypto_init_global(void)
 int _odp_crypto_term_global(void)
 {
 	int rc = 0;
-	int ret;
 	int count = 0;
 	odp_crypto_generic_session_t *session;
 
@@ -2485,12 +2475,6 @@ int _odp_crypto_term_global(void)
 
 	EVP_MAC_free(global->evp_hmac);
 	EVP_MAC_free(global->evp_cmac);
-
-	ret = odp_shm_free(odp_shm_lookup("_odp_crypto_ssl_global"));
-	if (ret < 0) {
-		_ODP_ERR("shm free failed for crypto_pool\n");
-		rc = -1;
-	}
 
 	return rc;
 }

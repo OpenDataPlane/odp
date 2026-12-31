@@ -22,6 +22,7 @@
 #include <odp_macros_internal.h>
 #include <odp_packet_io_internal.h>
 #include <odp_pcapng.h>
+#include <odp_shm_internal.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -90,7 +91,6 @@ typedef struct {
 } pcapng_entry_t;
 
 typedef struct ODP_ALIGNED_CACHE {
-	odp_shm_t shm;
 	int num_entries;
 	pthread_t inotify_thread;
 	int inotify_fd;
@@ -111,17 +111,9 @@ int write_pcapng_hdr(pktio_entry_t *entry, int qidx);
 
 int _odp_pcapng_init_global(void)
 {
-	odp_shm_t shm;
-
-	shm = odp_shm_reserve("_odp_pcapng_global", sizeof(pcapng_global_t),
-			      ODP_PAGE_SIZE, 0);
-	if (shm == ODP_SHM_INVALID)
+	pcapng_gbl = _odp_shm_reserve_permanent("_odp_pcapng_global", sizeof(pcapng_global_t), 0);
+	if (pcapng_gbl == NULL)
 		return -1;
-
-	pcapng_gbl = odp_shm_addr(shm);
-
-	memset(pcapng_gbl, 0, sizeof(pcapng_global_t));
-	pcapng_gbl->shm = shm;
 
 	odp_spinlock_init(&pcapng_gbl->lock);
 
@@ -130,14 +122,7 @@ int _odp_pcapng_init_global(void)
 
 int _odp_pcapng_term_global(void)
 {
-	int ret = 0;
-
-	if (odp_shm_free(pcapng_gbl->shm)) {
-		_ODP_ERR("shm free failed");
-		ret = -1;
-	}
-
-	return ret;
+	return 0;
 }
 
 static void pcapng_drain_fifo(int fd)
